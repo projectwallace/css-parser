@@ -236,7 +236,7 @@ export class Parser {
 			}
 
 			if (!declarations_only && token_type === TOKEN_AT_KEYWORD) {
-				child = this.parse_atrule()
+				child = this.parse_atrule(true)
 				if (child === null) {
 					this.next_token()
 				}
@@ -460,7 +460,7 @@ export class Parser {
 	}
 
 	// Parse an at-rule: @media, @import, @font-face, etc.
-	private parse_atrule(): number | null {
+	private parse_atrule(nested: boolean = false): number | null {
 		if (this.peek_type() !== TOKEN_AT_KEYWORD) {
 			return null
 		}
@@ -511,6 +511,10 @@ export class Parser {
 				break
 			}
 			if (token_type === TOKEN_SEMICOLON && paren_depth === 0) {
+				break
+			}
+			// A nested statement at-rule also ends where its block does: `a { @apply --x }`
+			if (token_type === TOKEN_RIGHT_BRACE && nested && paren_depth <= 0) {
 				break
 			}
 			prelude_end = this.lexer.token_end
@@ -612,6 +616,9 @@ export class Parser {
 				// Statement at-rule (like @import, @namespace)
 				last_end = this.lexer.token_end
 				this.next_token() // consume ';'
+			} else if (this.peek_type() === TOKEN_RIGHT_BRACE) {
+				// Ended by the enclosing block's '}', which is not part of this at-rule
+				last_end = prelude_wrapper === null ? name_start + name_length : trimmed_end
 			}
 			// else: no block or semicolon (error recovery)
 			this.arena.set_length(at_rule, last_end - at_rule_start)

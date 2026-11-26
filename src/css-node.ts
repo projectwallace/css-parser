@@ -47,6 +47,8 @@ import {
 	RATIO,
 	IF_BRANCH,
 	IF_CONDITION,
+	PARAMETER,
+	BRACE_BLOCK,
 	FLAG_IMPORTANT,
 	FLAG_HAS_ERROR,
 	FLAG_HAS_BLOCK,
@@ -119,6 +121,8 @@ export type TypeName =
 	| 'AtrulePrelude'
 	| 'PreludeSelectorList'
 	| 'Ratio'
+	| 'Parameter'
+	| 'BraceBlock'
 	| 'IfBranch'
 	| 'IfCondition'
 	| 'unknown'
@@ -171,6 +175,8 @@ export type CSSNodeType =
 	| typeof RATIO
 	| typeof IF_BRANCH
 	| typeof IF_CONDITION
+	| typeof PARAMETER
+	| typeof BRACE_BLOCK
 
 // Options for cloning nodes
 export interface CloneOptions {
@@ -245,6 +251,7 @@ const nodes_with_name = new Set<number>([
 	LANG_SELECTOR,
 	LAYER_NAME,
 	FEATURE_RANGE,
+	PARAMETER,
 ])
 
 // Container types always expose a `children` array when cloned, even when empty.
@@ -268,6 +275,8 @@ const nodes_with_children = new Set<number>([
 	SUPPORTS_DECLARATION,
 	IF_BRANCH,
 	IF_CONDITION,
+	PARAMETER,
+	BRACE_BLOCK,
 	PRELUDE_SELECTORLIST,
 ])
 
@@ -425,6 +434,10 @@ export class CSSNode {
 				return 'Ratio'
 			case IF_BRANCH:
 				return 'IfBranch'
+			case PARAMETER:
+				return 'Parameter'
+			case BRACE_BLOCK:
+				return 'BraceBlock'
 			case IF_CONDITION:
 				return 'IfCondition'
 			default:

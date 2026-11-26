@@ -40,6 +40,8 @@ import {
 	UNICODE_RANGE,
 	IF_BRANCH,
 	IF_CONDITION,
+	PARAMETER,
+	BRACE_BLOCK,
 	VALUE,
 	SELECTOR_LIST,
 	TYPE_SELECTOR,
@@ -280,6 +282,7 @@ type ValueLike =
 	| Identifier
 	| Operator
 	| Parenthesis
+	| BraceBlock
 	| Url
 	| UnicodeRange
 	| String
@@ -374,6 +377,30 @@ export type UnicodeRange = Leaf<typeof UNICODE_RANGE, 'UnicodeRange'>
 
 export type Value = WithClone<
 	CSSNode & WithChildren<ValueLike> & { readonly type: typeof VALUE; readonly type_name: 'Value' }
+>
+
+/**
+ * A `@function` / `@mixin` parameter: `--a`, `--a <length>`, `--a: 1px`, `--a <color>: red`.
+ * `name` is the custom property name. Children, in order, are all optional: the parameter
+ * type (Identifier `<length>` / Function `type(...)`) and the default (Value; zero-length when
+ * the colon is present but nothing follows it).
+ */
+export type Parameter = WithClone<
+	CSSNode &
+		WithChildren<Identifier | Function | Value> & {
+			readonly type: typeof PARAMETER
+			readonly type_name: 'Parameter'
+			readonly name: string
+		}
+>
+
+/** A `{}`-wrapped value, used to pass commas in a `--function()` argument or default: `{1px, 2px}` */
+export type BraceBlock = WithClone<
+	CSSNode &
+		WithChildren<ValueLike> & {
+			readonly type: typeof BRACE_BLOCK
+			readonly type_name: 'BraceBlock'
+		}
 >
 
 /** Compound `if()` condition: a flat sequence of `not`/`and`/`or` operators and `style()`/`media()`/`supports()` functions, e.g. `not style(--a: 1)`. */
@@ -544,6 +571,8 @@ export type AtrulePrelude = WithClone<
 			| SelectorList
 			// `@charset` (parse_charset_prelude())
 			| String
+			// `@function` / `@mixin` parameters
+			| Parameter
 		> & { readonly type: typeof AT_RULE_PRELUDE; readonly type_name: 'AtrulePrelude' }
 >
 
@@ -682,6 +711,8 @@ export type AnyNode =
 	| Number
 	| Dimension
 	| Ratio
+	| Parameter
+	| BraceBlock
 	| String
 	| Hash
 	| Function
@@ -783,6 +814,12 @@ export function is_unicode_range(node: CSSNode): node is UnicodeRange {
 }
 export function is_if_branch(node: CSSNode): node is IfBranch {
 	return node.type === IF_BRANCH
+}
+export function is_parameter(node: CSSNode): node is Parameter {
+	return node.type === PARAMETER
+}
+export function is_brace_block(node: CSSNode): node is BraceBlock {
+	return node.type === BRACE_BLOCK
 }
 export function is_if_condition(node: CSSNode): node is IfCondition {
 	return node.type === IF_CONDITION

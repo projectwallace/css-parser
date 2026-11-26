@@ -3222,7 +3222,7 @@ describe('parse_atrule_prelude()', () => {
 		test('should parse function name', () => {
 			const result = parse_atrule_prelude('function', '--transparent(--color, --alpha)')
 
-			expect(result.length).toBe(1)
+			expect(result.length).toBe(3)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--transparent')
 		})
@@ -3238,7 +3238,7 @@ describe('parse_atrule_prelude()', () => {
 		test('should parse function name with type annotations', () => {
 			const result = parse_atrule_prelude('function', '--add(--a <integer>, --b <integer>)')
 
-			expect(result.length).toBe(1)
+			expect(result.length).toBe(3)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--add')
 		})
@@ -3249,7 +3249,7 @@ describe('parse_atrule_prelude()', () => {
 				'--clamp-it(--val, --min, --max) returns <number>',
 			)
 
-			expect(result.length).toBe(1)
+			expect(result.length).toBe(5)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--clamp-it')
 		})
@@ -3533,12 +3533,12 @@ describe('Raw fallback for incompletely parsed preludes', () => {
 		})
 	})
 
-	test('@function keeps its name-only Identifier', () => {
+	test('@function has name, parameter and return type', () => {
 		const atrule = parse('@function --f(--a <length>) returns <length> {}').first_child as Atrule
 		const children = (atrule.prelude as AtrulePrelude).children
 
 		expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
-		expect(children.length).toBe(1)
+		expect(children.length).toBe(3)
 		expect(children[0].text).toBe('--f')
 	})
 })
@@ -3836,7 +3836,7 @@ and (min-width: 768px) { }`)
 			expect(atRule.name).toBe('function')
 
 			const children = (atRule.prelude as AtrulePrelude | null)?.children
-			expect(children?.length).toBe(1)
+			expect(children?.length).toBe(3)
 			expect(children?.[0].type).toBe(IDENTIFIER)
 			expect(children?.[0].text).toBe('--transparent')
 		})
