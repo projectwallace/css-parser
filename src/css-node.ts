@@ -614,19 +614,15 @@ export class CSSNode {
 		if (ch1 === CHAR_EQUALS) {
 			return this.source.at(pos)!
 		}
-		if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) {
+		// ~= |= ^= $= *=
+		if (
+			ch2 === CHAR_EQUALS &&
+			(ch1 === CHAR_TILDE ||
+				ch1 === CHAR_PIPE ||
+				ch1 === CHAR_CARET ||
+				ch1 === CHAR_DOLLAR ||
+				ch1 === CHAR_ASTERISK)
+		) {
 			return this.source.substring(pos, pos + 2)
 		}
 		return null
@@ -724,25 +720,19 @@ export class CSSNode {
 	// Check if this has a vendor prefix (computed on-demand)
 	get is_vendor_prefixed(): boolean {
 		switch (this.type) {
+			// Check the name: property (-webkit-transform), pseudo-class/element without colons
+			// (-webkit-autofill), at-rule (-webkit-keyframes), function (-webkit-gradient) or media feature
+			// (-ms-high-contrast)
 			case DECLARATION:
-				// Check property name (e.g., -webkit-transform)
-				return is_vendor_prefixed(this.get_content())
 			case PSEUDO_CLASS_SELECTOR:
 			case PSEUDO_ELEMENT_SELECTOR:
-				// Check pseudo-class/element name without colons (e.g., -webkit-autofill, -webkit-scrollbar)
-				return is_vendor_prefixed(this.get_content())
 			case AT_RULE:
-				// Check at-rule name (e.g., -webkit-keyframes from @-webkit-keyframes)
-				return is_vendor_prefixed(this.get_content())
 			case FUNCTION:
-				// Check function name (e.g., -webkit-gradient from -webkit-gradient())
+			case MEDIA_FEATURE:
 				return is_vendor_prefixed(this.get_content())
 			case IDENTIFIER:
 				// Check identifier value (e.g., -webkit-sticky)
 				return is_vendor_prefixed(this.text)
-			case MEDIA_FEATURE:
-				// Check property name (e.g., -ms-high-contrast)
-				return is_vendor_prefixed(this.get_content())
 			default:
 				return false
 		}

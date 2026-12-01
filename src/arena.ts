@@ -327,6 +327,18 @@ export class CSSDataArena {
 		this.view.setUint16(this.node_offset(node_index) + 22, length, true)
 	}
 
+	// Write content start delta and length together
+	set_content(node_index: number, delta: number, length: number): void {
+		this.set_content_start_delta(node_index, delta)
+		this.set_content_length(node_index, length)
+	}
+
+	// Write value start delta and length together
+	set_value(node_index: number, delta: number, length: number): void {
+		this.set_value_start_delta(node_index, delta)
+		this.set_value_length(node_index, length)
+	}
+
 	// --- Node Creation ---
 
 	// Grow the arena by 1.3x when capacity is exceeded

@@ -13,6 +13,20 @@ import {
 function is_newline(ch: number): boolean {
 	return ch < 128 && (char_types[ch] & CHAR_NEWLINE) !== 0
 }
+
+// True if source[pos] is a digit (false past the end: NaN < 128 is false)
+function is_digit_at(source: string, pos: number): boolean {
+	const ch = source.charCodeAt(pos)
+	return ch < 128 && (char_types[ch] & CHAR_DIGIT) !== 0
+}
+
+// True if the rest of a number follows the sign at source[pos - 1]: a digit, or '.' and a digit
+function is_unsigned_number_at(source: string, pos: number): boolean {
+	return (
+		is_digit_at(source, pos) ||
+		(source.charCodeAt(pos) === CHAR_DOT && is_digit_at(source, pos + 1))
+	)
+}
 import {
 	TOKEN_IDENT,
 	TOKEN_FUNCTION,
@@ -302,14 +316,8 @@ export class Lexer {
 					}
 				}
 
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
+				if (is_unsigned_number_at(source, this.pos + 1)) {
 					return this.consume_number(start_line, start_column)
-				}
-				if (next === CHAR_DOT) {
-					const next2 = this.pos + 2 < source_length ? source.charCodeAt(this.pos + 2) : 0
-					if (next2 < 128 && (char_types[next2] & CHAR_DIGIT) !== 0) {
-						return this.consume_number(start_line, start_column)
-					}
 				}
 			}
 
@@ -326,25 +334,13 @@ export class Lexer {
 				return this.consume_number(start_line, start_column)
 			}
 
-			if (ch === CHAR_DOT) {
-				const next = this.pos + 1 < source_length ? source.charCodeAt(this.pos + 1) : 0
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
-					return this.consume_number(start_line, start_column)
-				}
+			if (ch === CHAR_DOT && is_digit_at(source, this.pos + 1)) {
+				return this.consume_number(start_line, start_column)
 			}
 
 			// Plus: could be a signed number like +5 (the hyphen-led case is handled above)
-			if (ch === CHAR_PLUS) {
-				const next = this.pos + 1 < source_length ? source.charCodeAt(this.pos + 1) : 0
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
-					return this.consume_number(start_line, start_column)
-				}
-				if (next === CHAR_DOT) {
-					const next2 = this.pos + 2 < source_length ? source.charCodeAt(this.pos + 2) : 0
-					if (next2 < 128 && (char_types[next2] & CHAR_DIGIT) !== 0) {
-						return this.consume_number(start_line, start_column)
-					}
-				}
+			if (ch === CHAR_PLUS && is_unsigned_number_at(source, this.pos + 1)) {
+				return this.consume_number(start_line, start_column)
 			}
 
 			// Strings: " or '

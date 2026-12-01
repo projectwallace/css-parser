@@ -146,8 +146,7 @@ export class SelectorParser {
 					selector_line,
 					selector_column,
 				)
-				this.arena.set_content_start_delta(selector_wrapper, 0)
-				this.arena.set_content_length(selector_wrapper, this.lexer.pos - selector_start)
+				this.arena.set_content(selector_wrapper, 0, this.lexer.pos - selector_start)
 
 				// Set the complex selector chain as children
 				this.arena.set_first_child(selector_wrapper, complex_selector)
@@ -324,7 +323,7 @@ export class SelectorParser {
 			case TOKEN_IDENT:
 				// Could be a type selector or namespace prefix
 				// Check if followed by | (namespace separator)
-				return this.parse_type_or_namespace_selector(start, end)
+				return this.parse_type_or_namespace_selector(start, end, TYPE_SELECTOR)
 
 			case TOKEN_HASH:
 				// ID selector: #id
@@ -338,13 +337,13 @@ export class SelectorParser {
 					return this.parse_class_selector(start)
 				} else if (ch === CHAR_ASTERISK) {
 					// * - could be universal selector or namespace prefix (*|)
-					return this.parse_universal_or_namespace_selector(start, end)
+					return this.parse_type_or_namespace_selector(start, end, UNIVERSAL_SELECTOR)
 				} else if (ch === CHAR_AMPERSAND) {
 					// & - nesting selector
 					return this.create_node(NESTING_SELECTOR, start, end)
 				} else if (ch === CHAR_PIPE) {
 					// | - empty namespace prefix (|E or |*)
-					return this.parse_empty_namespace_selector(start)
+					return this.parse_namespace_local_part(start, start, 0)
 				}
 				// Other delimiters signal end of selector
 				return null
@@ -357,10 +356,6 @@ export class SelectorParser {
 			case TOKEN_COLON:
 				// Pseudo-class or pseudo-element: :hover, ::before
 				return this.parse_pseudo(start)
-
-			case TOKEN_FUNCTION:
-				// Pseudo-class function: :nth-child(), :is()
-				return this.parse_pseudo_function(start, end)
 
 			case TOKEN_PERCENTAGE:
 				// Percentage selector (for @keyframes): 0%, 50%, 100%
@@ -409,21 +404,25 @@ export class SelectorParser {
 		// FLAG: has namespace qualifier (even if empty like |E)
 		this.arena.set_flag(node, FLAG_HAS_NAMESPACE)
 		// Content = local element name (after |)
-		this.arena.set_content_start_delta(node, local_start - selector_start)
-		this.arena.set_content_length(node, local_end - local_start)
+		this.arena.set_content(node, local_start - selector_start, local_end - local_start)
 		// Value = namespace prefix (before |, empty string if |E form)
-		this.arena.set_value_start_delta(node, namespace_start - selector_start)
-		this.arena.set_value_length(node, namespace_prefix_length)
+		this.arena.set_value(node, namespace_start - selector_start, namespace_prefix_length)
 		return node
 	}
 
-	// Parse type selector or namespace selector (ns|E or ns|*)
-	// Called when we've seen an IDENT token
-	private parse_type_or_namespace_selector(start: number, end: number): number | null {
+	// Parse a type selector (E) or universal selector (*), either of which may be the namespace
+	// prefix of ns|E / ns|* / *|E / *|* when directly followed by '|'.
+	// Called when we've seen an IDENT or '*' token.
+	private parse_type_or_namespace_selector(
+		start: number,
+		end: number,
+		type: number,
+	): number | null {
 		// Dashed idents (--foo) are CSS custom property names and cannot be type selectors.
 		// They appear legitimately as arguments to pseudo-element functions like
 		// ::view-transition-new(--my-ident), so we must not classify them as TYPE_SELECTOR.
 		if (
+			type === TYPE_SELECTOR &&
 			this.source.charCodeAt(start) === CHAR_MINUS_HYPHEN &&
 			this.source.charCodeAt(start + 1) === CHAR_MINUS_HYPHEN
 		) {
@@ -450,42 +449,8 @@ export class SelectorParser {
 		// Invalid or no pipe found - restore position
 		this.lexer.restore_position(saved)
 
-		// Regular type selector (no namespace)
-		return this.create_node(TYPE_SELECTOR, start, end)
-	}
-
-	// Parse universal selector or namespace selector (*|E or *|*)
-	// Called when we've seen a * DELIM token
-	private parse_universal_or_namespace_selector(start: number, end: number): number | null {
-		// Save position before skipping whitespace/comments
-		const saved = this.lexer.save_position()
-
-		// Skip whitespace and comments before checking for |
-		this.skip_whitespace()
-
-		// Check if followed by | (any-namespace prefix)
-		if (
-			this.lexer.pos < this.selector_end &&
-			this.source.charCodeAt(this.lexer.pos) === CHAR_PIPE
-		) {
-			this.lexer.pos++ // skip |
-			const node = this.parse_namespace_local_part(start, start, end - start)
-			if (node !== null) {
-				return node
-			}
-		}
-		// Invalid or no pipe found - restore position
-		this.lexer.restore_position(saved)
-
-		// Regular universal selector (no namespace)
-		return this.create_node(UNIVERSAL_SELECTOR, start, end)
-	}
-
-	// Parse empty namespace selector (|E or |*)
-	// Called when we've seen a | DELIM token at the start
-	private parse_empty_namespace_selector(start: number): number | null {
-		// Namespace prefix has 0 length (empty namespace); | is just the separator
-		return this.parse_namespace_local_part(start, start, 0)
+		// Regular selector (no namespace)
+		return this.create_node(type, start, end)
 	}
 
 	// Parse combinator (>, +, ~, or descendant space)
@@ -626,8 +591,11 @@ export class SelectorParser {
 
 		// Store attribute name in content fields
 		if (name_end > name_start) {
-			this.arena.set_content_start_delta(node, name_start - this.arena.get_start_offset(node))
-			this.arena.set_content_length(node, name_end - name_start)
+			this.arena.set_content(
+				node,
+				name_start - this.arena.get_start_offset(node),
+				name_end - name_start,
+			)
 		}
 
 		// Skip whitespace and comments after name
@@ -642,23 +610,17 @@ export class SelectorParser {
 		const ch1 = this.source.charCodeAt(pos)
 		const ch2 = pos + 1 < end ? this.source.charCodeAt(pos + 1) : 0 // Cache second character to avoid repeated calls
 
+		// = or one of ~= |= ^= $= *=
 		if (ch1 === CHAR_EQUALS) {
-			// =
 			operator_end = pos + 1
-		} else if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) {
-			// ~=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) {
-			// |=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) {
-			// ^=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) {
-			// $=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) {
-			// *=
+		} else if (
+			ch2 === CHAR_EQUALS &&
+			(ch1 === CHAR_TILDE ||
+				ch1 === CHAR_PIPE ||
+				ch1 === CHAR_CARET ||
+				ch1 === CHAR_DOLLAR ||
+				ch1 === CHAR_ASTERISK)
+		) {
 			operator_end = pos + 2
 		} else {
 			// No valid operator
@@ -710,8 +672,11 @@ export class SelectorParser {
 
 		// Store value in value fields
 		if (value_end > value_start) {
-			this.arena.set_value_start_delta(node, value_start - this.arena.get_start_offset(node))
-			this.arena.set_value_length(node, value_end - value_start)
+			this.arena.set_value(
+				node,
+				value_start - this.arena.get_start_offset(node),
+				value_end - value_start,
+			)
 		}
 	}
 
@@ -719,9 +684,6 @@ export class SelectorParser {
 	private parse_pseudo(start: number): number | null {
 		// Save lexer state for potential restoration
 		const saved = this.lexer.save_position()
-
-		// Save position before skipping whitespace/comments
-		const saved_ws = this.lexer.save_position()
 
 		// Skip whitespace and comments before checking for second colon
 		this.skip_whitespace()
@@ -736,7 +698,7 @@ export class SelectorParser {
 			this.lexer.pos++ // skip second colon
 		} else {
 			// No second colon, restore position
-			this.lexer.restore_position(saved_ws)
+			this.lexer.restore_position(saved)
 		}
 
 		// Next token should be identifier or function
@@ -751,8 +713,11 @@ export class SelectorParser {
 			)
 
 			// Content is the pseudo name (without colons)
-			this.arena.set_content_start_delta(node, this.lexer.token_start - start)
-			this.arena.set_content_length(node, this.lexer.token_end - this.lexer.token_start)
+			this.arena.set_content(
+				node,
+				this.lexer.token_start - start,
+				this.lexer.token_end - this.lexer.token_start,
+			)
 			return node
 		} else if (token_type === TOKEN_FUNCTION) {
 			// Pseudo-class function like :nth-child()
@@ -761,12 +726,6 @@ export class SelectorParser {
 
 		// Restore lexer state and return null
 		this.lexer.restore_position(saved)
-		return null
-	}
-
-	// Parse pseudo-class function (:nth-child(), :is(), etc.)
-	private parse_pseudo_function(_start: number, _end: number): number | null {
-		// This should not be called in current flow, but keep for completeness
 		return null
 	}
 
@@ -809,8 +768,7 @@ export class SelectorParser {
 			end,
 		)
 		// Content is the function name (without colons and parentheses)
-		this.arena.set_content_start_delta(node, func_name_start - start)
-		this.arena.set_content_length(node, func_name_end - func_name_start)
+		this.arena.set_content(node, func_name_start - start, func_name_end - func_name_start)
 
 		// Set FLAG_HAS_PARENS to indicate this is a function syntax (even if empty)
 		// This allows formatters to distinguish :lang() from :hover
@@ -1002,32 +960,23 @@ export class SelectorParser {
 				continue
 			}
 
-			// Keep commas as operators so the original CSS can be printed back
-			if (token_type === TOKEN_COMMA) {
-				const comma_node = this.create_node(OPERATOR, token_start, token_end)
-				if (first_child === null) {
-					first_child = comma_node
-				}
-				if (last_child !== null) {
-					this.arena.set_next_sibling(last_child, comma_node)
-				}
-				last_child = comma_node
-				continue
-			}
-
-			// Accept both strings and identifiers
-			if (token_type === TOKEN_STRING || token_type === TOKEN_IDENT) {
-				// Create language identifier node
-				const lang_node = this.create_node(LANG_SELECTOR, token_start, token_end)
+			// Keep commas as operators so the original CSS can be printed back;
+			// accept both strings and identifiers as language nodes
+			if (token_type === TOKEN_COMMA || token_type === TOKEN_STRING || token_type === TOKEN_IDENT) {
+				const node = this.create_node(
+					token_type === TOKEN_COMMA ? OPERATOR : LANG_SELECTOR,
+					token_start,
+					token_end,
+				)
 
 				// Link as child of :lang() pseudo-class
 				if (first_child === null) {
-					first_child = lang_node
+					first_child = node
 				}
 				if (last_child !== null) {
-					this.arena.set_next_sibling(last_child, lang_node)
+					this.arena.set_next_sibling(last_child, node)
 				}
-				last_child = lang_node
+				last_child = node
 			}
 
 			// Stop if we've reached the end
@@ -1131,8 +1080,7 @@ export class SelectorParser {
 		column: number = this.lexer.token_column,
 	): number {
 		const node = this.arena.create_node(type, start, end - start, line, column)
-		this.arena.set_content_start_delta(node, 0)
-		this.arena.set_content_length(node, end - start)
+		this.arena.set_content(node, 0, end - start)
 		return node
 	}
 
