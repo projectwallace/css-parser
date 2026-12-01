@@ -60,30 +60,13 @@ import {
 	CHAR_SINGLE_QUOTE,
 	CHAR_DOUBLE_QUOTE,
 	CHAR_COLON,
+	CHAR_COMMA,
+	CHAR_FORWARD_SLASH,
 	CHAR_MINUS_HYPHEN,
 } from './string-utils.ts'
 import { ANplusBParser } from './parse-anplusb.ts'
 import { CSSNode } from './css-node.ts'
 import type { Selector, SelectorList } from './node-types.ts'
-
-// Pseudos whose argument is a selector (list). All others get plain identifier arguments.
-const SELECTOR_PSEUDOS = new Set([
-	'is',
-	'where',
-	'not',
-	'has',
-	'matches',
-	'-webkit-any',
-	'-moz-any',
-	'host',
-	'host-context',
-	'slotted',
-	'cue',
-	'cue-region',
-	'current',
-	'past',
-	'future',
-])
 
 /** @internal */
 export class SelectorParser {
@@ -212,8 +195,13 @@ export class SelectorParser {
 		// Skip leading whitespace
 		this.skip_whitespace()
 
-		// Check for leading combinator (relative selector) if allowed
-		if (allow_relative && this.lexer.pos < this.selector_end) {
+		// Check for leading combinator (relative selector) if allowed. Peek at the raw char first:
+		// whitespace and comments are already skipped, so only > + ~ can start a combinator
+		if (
+			allow_relative &&
+			this.lexer.pos < this.selector_end &&
+			is_combinator(this.source.charCodeAt(this.lexer.pos))
+		) {
 			const saved = this.lexer.save_position()
 
 			this.lexer.next_token(false)
@@ -283,6 +271,12 @@ export class SelectorParser {
 		let last_part = 0
 
 		while (this.lexer.pos < this.selector_end) {
+			// Whitespace and commas always end a compound selector; skip tokenizing them
+			const next_ch = this.source.charCodeAt(this.lexer.pos)
+			if (next_ch === CHAR_COMMA || is_whitespace(next_ch)) {
+				break
+			}
+
 			// Save lexer state before getting token
 			const saved = this.lexer.save_position()
 			this.lexer.next_token(false)
@@ -429,6 +423,12 @@ export class SelectorParser {
 			return null
 		}
 
+		// Common case: nothing that could lead to a '|' (whitespace, comment, pipe) follows
+		const next_ch = this.source.charCodeAt(end)
+		if (next_ch !== CHAR_PIPE && next_ch !== CHAR_FORWARD_SLASH && !is_whitespace(next_ch)) {
+			return this.create_node(type, start, end)
+		}
+
 		// Save position before skipping whitespace/comments
 		const saved = this.lexer.save_position()
 
@@ -464,6 +464,22 @@ export class SelectorParser {
 
 		if (this.lexer.pos >= this.selector_end) {
 			this.lexer.restore_position(saved_whitespace_start)
+			return null
+		}
+
+		// Common case: neither a comma nor > + ~ follows, so skip tokenizing it. Whitespace
+		// before it makes this a descendant combinator; without whitespace the selector ends.
+		const next_ch = this.source.charCodeAt(this.lexer.pos)
+		if (next_ch !== CHAR_COMMA && !is_combinator(next_ch)) {
+			if (has_whitespace) {
+				return this.create_node(
+					COMBINATOR,
+					saved_whitespace_start.pos,
+					this.lexer.pos,
+					saved_whitespace_start.line,
+					saved_whitespace_start.column,
+				)
+			}
 			return null
 		}
 
@@ -793,9 +809,7 @@ export class SelectorParser {
 					func_line,
 					func_column + content_start - func_name_start,
 				)
-			} else if (
-				SELECTOR_PSEUDOS.has(this.source.substring(func_name_start, func_name_end).toLowerCase())
-			) {
+			} else if (this.is_selector_pseudo(func_name_start, func_name_end)) {
 				// Parse as selector (for :is(), :where(), :has(), etc.)
 				// Save current lexer state and selector_end
 				const saved_selector_end = this.selector_end
@@ -833,6 +847,28 @@ export class SelectorParser {
 		}
 
 		return node
+	}
+
+	// Check if pseudo-class name (source[start, end)) takes a selector (list) argument, e.g. :not(), :is()
+	private is_selector_pseudo(start: number, end: number): boolean {
+		const source = this.source
+		return (
+			str_equals_range(source, start, end, 'not') ||
+			str_equals_range(source, start, end, 'is') ||
+			str_equals_range(source, start, end, 'where') ||
+			str_equals_range(source, start, end, 'has') ||
+			str_equals_range(source, start, end, 'matches') ||
+			str_equals_range(source, start, end, '-webkit-any') ||
+			str_equals_range(source, start, end, '-moz-any') ||
+			str_equals_range(source, start, end, 'host') ||
+			str_equals_range(source, start, end, 'host-context') ||
+			str_equals_range(source, start, end, 'slotted') ||
+			str_equals_range(source, start, end, 'cue') ||
+			str_equals_range(source, start, end, 'cue-region') ||
+			str_equals_range(source, start, end, 'current') ||
+			str_equals_range(source, start, end, 'past') ||
+			str_equals_range(source, start, end, 'future')
+		)
 	}
 
 	// Check if pseudo-class name (source[start, end)) is an nth-* pseudo
