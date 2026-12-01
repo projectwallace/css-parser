@@ -124,13 +124,8 @@ type Leaf<Type extends CSSNodeType, Name extends TypeName, Extra = {}> = WithClo
 	CSSNode & Extra & { readonly type: Type; readonly type_name: Name }
 >
 
-/** Mixin for container node types (StyleSheet, Block, SelectorList, …). Leaf nodes never carry children, so they skip this. */
-export interface WithChildren<T = AnyNode> {
-	readonly has_children: boolean
-	readonly child_count: number
-	readonly children: T[]
-	readonly first_child: T
-	[Symbol.iterator](): Iterator<T>
+/** Array-like child iteration helpers shared by every container type. */
+export interface ChildMethods<T> {
 	/** Much faster than iterating (generator); prefer in hot paths. Return `false` from the callback to stop early. */
 	for_each(callback: (child: T) => void | boolean): void
 	map<R>(callback: (child: T, index: number) => R): R[]
@@ -139,6 +134,15 @@ export interface WithChildren<T = AnyNode> {
 	reduce<R>(callback: (acc: R, child: T, index: number) => R, initial: R): R
 	some(predicate: (child: T, index: number) => unknown): boolean
 	every(predicate: (child: T, index: number) => unknown): boolean
+}
+
+/** Mixin for container node types (StyleSheet, Block, SelectorList, …). Leaf nodes never carry children, so they skip this. */
+export interface WithChildren<T = AnyNode> extends ChildMethods<T> {
+	readonly has_children: boolean
+	readonly child_count: number
+	readonly children: T[]
+	readonly first_child: T
+	[Symbol.iterator](): Iterator<T>
 }
 
 /**
@@ -247,7 +251,8 @@ export type BlockChild = (Raw | Declaration | Atrule | Rule) &
 
 export type Block = WithClone<
 	CSSNode &
-		WithChildren<Raw | Declaration | Atrule | Rule> & {
+		WithChildren<Raw | Declaration | Atrule | Rule> &
+		ChildMethods<BlockChild> & {
 			readonly type: typeof BLOCK
 			readonly type_name: 'Block'
 			readonly is_empty: boolean
@@ -255,15 +260,6 @@ export type Block = WithClone<
 			readonly first_child: BlockChild
 			readonly children: BlockChild[]
 			[Symbol.iterator](): Iterator<BlockChild>
-			for_each(callback: (child: BlockChild) => void | boolean): void
-			map<R>(callback: (child: BlockChild, index: number) => R): R[]
-			filter(predicate: (child: BlockChild, index: number) => unknown): BlockChild[]
-			reduce(
-				callback: (acc: BlockChild, child: BlockChild, index: number) => BlockChild,
-			): BlockChild
-			reduce<R>(callback: (acc: R, child: BlockChild, index: number) => R, initial: R): R
-			some(predicate: (child: BlockChild, index: number) => unknown): boolean
-			every(predicate: (child: BlockChild, index: number) => unknown): boolean
 		}
 >
 
