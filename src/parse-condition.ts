@@ -231,23 +231,14 @@ export class ConditionParser {
 
 		if (val_trimmed) {
 			const value_first = this.parse_feature_value(val_trimmed[0], val_trimmed[1])
-			let value_node: number
-			if (value_first === 0) {
-				value_node = this.arena.create_node(
-					VALUE,
-					val_trimmed[0],
-					0,
-					this.lexer.token_line,
-					this.lexer.token_column,
-				)
-			} else {
-				value_node = this.arena.create_node(
-					VALUE,
-					val_trimmed[0],
-					val_trimmed[1] - val_trimmed[0],
-					this.lexer.token_line,
-					this.lexer.token_column,
-				)
+			const value_node = this.arena.create_node(
+				VALUE,
+				val_trimmed[0],
+				value_first === 0 ? 0 : val_trimmed[1] - val_trimmed[0],
+				this.lexer.token_line,
+				this.lexer.token_column,
+			)
+			if (value_first !== 0) {
 				this.arena.set_first_child(value_node, value_first)
 			}
 			this.arena.set_first_child(decl, value_node)
@@ -286,6 +277,8 @@ export class ConditionParser {
 			}
 
 			const ch = this.source.charCodeAt(pos)
+			// The node(s) to chain on as children: a comparison operator, feature name or value
+			let added = 0
 
 			// Comparison operator
 			if (ch === CHAR_LESS_THAN || ch === CHAR_GREATER_THAN || ch === CHAR_EQUALS) {
@@ -299,53 +292,37 @@ export class ConditionParser {
 					pos++
 				}
 
-				const op = this.create_node(PRELUDE_OPERATOR, op_start, pos)
-				if (first_child === 0) {
-					first_child = op
-				} else {
-					this.arena.set_next_sibling(last_child, op)
-				}
-				last_child = op
+				added = this.create_node(PRELUDE_OPERATOR, op_start, pos)
 			} else {
 				// Value or feature name
 				const saved = this.lexer.save_position()
 				this.lexer.pos = pos
 				this.next_token()
 
+				const value_start = this.lexer.token_start
+				let value_end = this.lexer.token_end
 				if (this.lexer.token_type === TOKEN_IDENT) {
 					// Feature name
-					feature_name_start = this.lexer.token_start
-					feature_name_end = this.lexer.token_end
-					const name_first = this.parse_feature_value(feature_name_start, feature_name_end)
-					if (name_first !== 0) {
-						if (first_child === 0) {
-							first_child = name_first
-						} else {
-							this.arena.set_next_sibling(last_child, name_first)
-						}
-						last_child = this.arena.get_last_sibling(name_first)
-					}
-				} else {
+					feature_name_start = value_start
+					feature_name_end = value_end
+				} else if (this.lexer.token_type === TOKEN_FUNCTION && this.scan_matching_paren()) {
 					// Value (may itself be a short chain, e.g. a single dimension node). A function
 					// token only covers 'name(' — extend to its matching ')' so calc() etc. stay whole
-					const value_start = this.lexer.token_start
-					let value_end = this.lexer.token_end
-					if (this.lexer.token_type === TOKEN_FUNCTION && this.scan_matching_paren()) {
-						value_end = this.paren_close_end
-					}
-					const value_first = this.parse_feature_value(value_start, value_end)
-					if (value_first !== 0) {
-						if (first_child === 0) {
-							first_child = value_first
-						} else {
-							this.arena.set_next_sibling(last_child, value_first)
-						}
-						last_child = this.arena.get_last_sibling(value_first)
-					}
+					value_end = this.paren_close_end
 				}
+				added = this.parse_feature_value(value_start, value_end)
 
 				pos = this.lexer.pos
 				this.lexer.restore_position(saved)
+			}
+
+			if (added !== 0) {
+				if (first_child === 0) {
+					first_child = added
+				} else {
+					this.arena.set_next_sibling(last_child, added)
+				}
+				last_child = this.arena.get_last_sibling(added)
 			}
 		}
 

@@ -323,7 +323,7 @@ export class SelectorParser {
 			case TOKEN_IDENT:
 				// Could be a type selector or namespace prefix
 				// Check if followed by | (namespace separator)
-				return this.parse_type_or_namespace_selector(start, end)
+				return this.parse_type_or_namespace_selector(start, end, TYPE_SELECTOR)
 
 			case TOKEN_HASH:
 				// ID selector: #id
@@ -337,13 +337,13 @@ export class SelectorParser {
 					return this.parse_class_selector(start)
 				} else if (ch === CHAR_ASTERISK) {
 					// * - could be universal selector or namespace prefix (*|)
-					return this.parse_universal_or_namespace_selector(start, end)
+					return this.parse_type_or_namespace_selector(start, end, UNIVERSAL_SELECTOR)
 				} else if (ch === CHAR_AMPERSAND) {
 					// & - nesting selector
 					return this.create_node(NESTING_SELECTOR, start, end)
 				} else if (ch === CHAR_PIPE) {
 					// | - empty namespace prefix (|E or |*)
-					return this.parse_empty_namespace_selector(start)
+					return this.parse_namespace_local_part(start, start, 0)
 				}
 				// Other delimiters signal end of selector
 				return null
@@ -356,10 +356,6 @@ export class SelectorParser {
 			case TOKEN_COLON:
 				// Pseudo-class or pseudo-element: :hover, ::before
 				return this.parse_pseudo(start)
-
-			case TOKEN_FUNCTION:
-				// Pseudo-class function: :nth-child(), :is()
-				return this.parse_pseudo_function(start, end)
 
 			case TOKEN_PERCENTAGE:
 				// Percentage selector (for @keyframes): 0%, 50%, 100%
@@ -414,13 +410,19 @@ export class SelectorParser {
 		return node
 	}
 
-	// Parse type selector or namespace selector (ns|E or ns|*)
-	// Called when we've seen an IDENT token
-	private parse_type_or_namespace_selector(start: number, end: number): number | null {
+	// Parse a type selector (E) or universal selector (*), either of which may be the namespace
+	// prefix of ns|E / ns|* / *|E / *|* when directly followed by '|'.
+	// Called when we've seen an IDENT or '*' token.
+	private parse_type_or_namespace_selector(
+		start: number,
+		end: number,
+		type: number,
+	): number | null {
 		// Dashed idents (--foo) are CSS custom property names and cannot be type selectors.
 		// They appear legitimately as arguments to pseudo-element functions like
 		// ::view-transition-new(--my-ident), so we must not classify them as TYPE_SELECTOR.
 		if (
+			type === TYPE_SELECTOR &&
 			this.source.charCodeAt(start) === CHAR_MINUS_HYPHEN &&
 			this.source.charCodeAt(start + 1) === CHAR_MINUS_HYPHEN
 		) {
@@ -447,42 +449,8 @@ export class SelectorParser {
 		// Invalid or no pipe found - restore position
 		this.lexer.restore_position(saved)
 
-		// Regular type selector (no namespace)
-		return this.create_node(TYPE_SELECTOR, start, end)
-	}
-
-	// Parse universal selector or namespace selector (*|E or *|*)
-	// Called when we've seen a * DELIM token
-	private parse_universal_or_namespace_selector(start: number, end: number): number | null {
-		// Save position before skipping whitespace/comments
-		const saved = this.lexer.save_position()
-
-		// Skip whitespace and comments before checking for |
-		this.skip_whitespace()
-
-		// Check if followed by | (any-namespace prefix)
-		if (
-			this.lexer.pos < this.selector_end &&
-			this.source.charCodeAt(this.lexer.pos) === CHAR_PIPE
-		) {
-			this.lexer.pos++ // skip |
-			const node = this.parse_namespace_local_part(start, start, end - start)
-			if (node !== null) {
-				return node
-			}
-		}
-		// Invalid or no pipe found - restore position
-		this.lexer.restore_position(saved)
-
-		// Regular universal selector (no namespace)
-		return this.create_node(UNIVERSAL_SELECTOR, start, end)
-	}
-
-	// Parse empty namespace selector (|E or |*)
-	// Called when we've seen a | DELIM token at the start
-	private parse_empty_namespace_selector(start: number): number | null {
-		// Namespace prefix has 0 length (empty namespace); | is just the separator
-		return this.parse_namespace_local_part(start, start, 0)
+		// Regular selector (no namespace)
+		return this.create_node(type, start, end)
 	}
 
 	// Parse combinator (>, +, ~, or descendant space)
@@ -642,23 +610,17 @@ export class SelectorParser {
 		const ch1 = this.source.charCodeAt(pos)
 		const ch2 = pos + 1 < end ? this.source.charCodeAt(pos + 1) : 0 // Cache second character to avoid repeated calls
 
+		// = or one of ~= |= ^= $= *=
 		if (ch1 === CHAR_EQUALS) {
-			// =
 			operator_end = pos + 1
-		} else if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) {
-			// ~=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) {
-			// |=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) {
-			// ^=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) {
-			// $=
-			operator_end = pos + 2
-		} else if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) {
-			// *=
+		} else if (
+			ch2 === CHAR_EQUALS &&
+			(ch1 === CHAR_TILDE ||
+				ch1 === CHAR_PIPE ||
+				ch1 === CHAR_CARET ||
+				ch1 === CHAR_DOLLAR ||
+				ch1 === CHAR_ASTERISK)
+		) {
 			operator_end = pos + 2
 		} else {
 			// No valid operator
@@ -723,9 +685,6 @@ export class SelectorParser {
 		// Save lexer state for potential restoration
 		const saved = this.lexer.save_position()
 
-		// Save position before skipping whitespace/comments
-		const saved_ws = this.lexer.save_position()
-
 		// Skip whitespace and comments before checking for second colon
 		this.skip_whitespace()
 
@@ -739,7 +698,7 @@ export class SelectorParser {
 			this.lexer.pos++ // skip second colon
 		} else {
 			// No second colon, restore position
-			this.lexer.restore_position(saved_ws)
+			this.lexer.restore_position(saved)
 		}
 
 		// Next token should be identifier or function
@@ -767,12 +726,6 @@ export class SelectorParser {
 
 		// Restore lexer state and return null
 		this.lexer.restore_position(saved)
-		return null
-	}
-
-	// Parse pseudo-class function (:nth-child(), :is(), etc.)
-	private parse_pseudo_function(_start: number, _end: number): number | null {
-		// This should not be called in current flow, but keep for completeness
 		return null
 	}
 
@@ -1007,32 +960,23 @@ export class SelectorParser {
 				continue
 			}
 
-			// Keep commas as operators so the original CSS can be printed back
-			if (token_type === TOKEN_COMMA) {
-				const comma_node = this.create_node(OPERATOR, token_start, token_end)
-				if (first_child === null) {
-					first_child = comma_node
-				}
-				if (last_child !== null) {
-					this.arena.set_next_sibling(last_child, comma_node)
-				}
-				last_child = comma_node
-				continue
-			}
-
-			// Accept both strings and identifiers
-			if (token_type === TOKEN_STRING || token_type === TOKEN_IDENT) {
-				// Create language identifier node
-				const lang_node = this.create_node(LANG_SELECTOR, token_start, token_end)
+			// Keep commas as operators so the original CSS can be printed back;
+			// accept both strings and identifiers as language nodes
+			if (token_type === TOKEN_COMMA || token_type === TOKEN_STRING || token_type === TOKEN_IDENT) {
+				const node = this.create_node(
+					token_type === TOKEN_COMMA ? OPERATOR : LANG_SELECTOR,
+					token_start,
+					token_end,
+				)
 
 				// Link as child of :lang() pseudo-class
 				if (first_child === null) {
-					first_child = lang_node
+					first_child = node
 				}
 				if (last_child !== null) {
-					this.arena.set_next_sibling(last_child, lang_node)
+					this.arena.set_next_sibling(last_child, node)
 				}
-				last_child = lang_node
+				last_child = node
 			}
 
 			// Stop if we've reached the end

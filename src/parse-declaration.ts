@@ -66,40 +66,29 @@ export class DeclarationParser {
 		// Only set when a delimiter prefix is consumed, to fully restore on failure
 		let initial_saved: LexerPosition | null = null
 
+		// The property starts at the current token, or at its prefix token for a delimiter hack
+		// (e.g. `*color`). CRITICAL: capture line/column BEFORE consuming the property token.
+		const prop_start = lexer.token_start
+		const decl_line = lexer.token_line
+		const decl_column = lexer.token_column
+
 		// Check for browser hack prefix (single delimiter/special character before identifier)
 		let has_browser_hack = false
-		let browser_hack_start = 0
-		let browser_hack_line = 1
-		let browser_hack_column = 1
 
 		// Fast path: TOKEN_IDENT is by far the most common case (regular properties like color, margin, etc.)
 		if (lexer.token_type === TOKEN_IDENT) {
 			const first_char = this.source.charCodeAt(lexer.token_start)
-			if (first_char === 95) {
-				// '_' - underscore prefix is always a browser hack
-				has_browser_hack = true
-				browser_hack_start = lexer.token_start
-				browser_hack_line = lexer.token_line
-				browser_hack_column = lexer.token_column
-			} else if (first_char === 45) {
-				// '-' - hyphen prefix: vendor prefix, custom property, or browser hack
-				if (
-					this.source.charCodeAt(lexer.token_start + 1) !== 45 && // not '--' custom property
-					!is_vendor_prefixed(this.source, lexer.token_start, lexer.token_end)
-				) {
-					has_browser_hack = true
-					browser_hack_start = lexer.token_start
-					browser_hack_line = lexer.token_line
-					browser_hack_column = lexer.token_column
-				}
-			}
-			// else: normal ident start (a-z, A-Z, etc.) - no hack possible, skip all checks
+			// '_' prefix is always a browser hack; '-' prefix is a vendor prefix, custom property
+			// ('--') or browser hack
+			has_browser_hack =
+				first_char === 95 ||
+				(first_char === 45 &&
+					this.source.charCodeAt(lexer.token_start + 1) !== 45 &&
+					!is_vendor_prefixed(this.source, lexer.token_start, lexer.token_end))
+			// else: normal ident start (a-z, A-Z, etc.) - no hack possible
 		} else if (lexer.token_type === TOKEN_AT_KEYWORD || lexer.token_type === TOKEN_HASH) {
 			// Handle @property and #property hacks (tokenized as single tokens)
 			has_browser_hack = true
-			browser_hack_start = lexer.token_start
-			browser_hack_line = lexer.token_line
-			browser_hack_column = lexer.token_column
 		} else if (
 			lexer.token_type === TOKEN_DELIM ||
 			lexer.token_type === TOKEN_LEFT_PAREN ||
@@ -111,9 +100,6 @@ export class DeclarationParser {
 		) {
 			// Browser hacks can use various token types as prefixes (e.g., * hack)
 			const delim_saved = lexer.save_position()
-			browser_hack_start = lexer.token_start
-			browser_hack_line = lexer.token_line
-			browser_hack_column = lexer.token_column
 
 			lexer.next_token(true) // skip whitespace
 
@@ -134,11 +120,7 @@ export class DeclarationParser {
 			return null
 		}
 
-		const prop_start = has_browser_hack ? browser_hack_start : lexer.token_start
 		const prop_end = lexer.token_end
-		// CRITICAL: Capture line/column BEFORE consuming property token
-		const decl_line = has_browser_hack ? browser_hack_line : lexer.token_line
-		const decl_column = has_browser_hack ? browser_hack_column : lexer.token_column
 
 		// Lookahead: save lexer state before consuming
 		const saved = lexer.save_position_into(this.lookahead_position)

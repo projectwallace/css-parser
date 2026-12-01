@@ -484,43 +484,24 @@ export class Parser {
 		)
 		let prelude_wrapper: number | null = null
 		if (trimmed_start < trimmed_end) {
-			// Create AT_RULE_PRELUDE wrapper if prelude parsing is enabled
-			if (this.prelude_parser) {
-				// Parse prelude and add structured nodes as children
-				const prelude_nodes = this.prelude_parser.parse_prelude(
+			// Parse prelude (if enabled) and add structured nodes as children of an AT_RULE_PRELUDE
+			// wrapper; otherwise (or when nothing was parsed) keep the prelude as a RAW node
+			const prelude_nodes =
+				this.prelude_parser?.parse_prelude(
 					at_rule_name,
 					trimmed_start,
 					trimmed_end,
 					at_rule_line,
 					at_rule_column,
-				)
-				if (prelude_nodes.length > 0) {
-					prelude_wrapper = this.arena.create_node(
-						AT_RULE_PRELUDE,
-						trimmed_start,
-						trimmed_end - trimmed_start,
-						at_rule_line,
-						at_rule_column,
-					)
-					this.arena.append_children(prelude_wrapper, prelude_nodes)
-				} else {
-					prelude_wrapper = this.arena.create_node(
-						RAW,
-						trimmed_start,
-						trimmed_end - trimmed_start,
-						at_rule_line,
-						at_rule_column,
-					)
-				}
-			} else {
-				prelude_wrapper = this.arena.create_node(
-					RAW,
-					trimmed_start,
-					trimmed_end - trimmed_start,
-					at_rule_line,
-					at_rule_column,
-				)
-			}
+				) ?? []
+			prelude_wrapper = this.arena.create_node(
+				prelude_nodes.length > 0 ? AT_RULE_PRELUDE : RAW,
+				trimmed_start,
+				trimmed_end - trimmed_start,
+				at_rule_line,
+				at_rule_column,
+			)
+			this.arena.append_children(prelude_wrapper, prelude_nodes)
 		}
 
 		let last_end = this.lexer.token_end
