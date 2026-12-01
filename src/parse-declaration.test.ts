@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest'
-import { parse_declaration } from './parse-declaration'
-import { DECLARATION, IDENTIFIER, DIMENSION, NUMBER, FUNCTION } from './arena'
-import type { Number, Dimension, Function, Value } from './node-types'
+import { parse_declaration } from './parse-declaration.ts'
+import { DECLARATION, IDENTIFIER, DIMENSION, NUMBER, FUNCTION } from './arena.ts'
+import type { Number, Dimension, Function, Value } from './node-types.ts'
 
 describe('parse_declaration', () => {
 	describe('Location Tracking', () => {

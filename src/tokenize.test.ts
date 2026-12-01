@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest'
-import { Lexer, tokenize } from './tokenize'
-import { is_ident_start } from './char-types'
+import { Lexer, tokenize } from './tokenize.ts'
+import { is_ident_start } from './char-types.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_COMMENT,
@@ -27,7 +27,7 @@ import {
 	TOKEN_DELIM,
 	TOKEN_EOF,
 	type Token,
-} from './token-types'
+} from './token-types.ts'
 
 function next(lexer: Lexer, skip_whitespace: boolean = false): Token {
 	const type = lexer.next_token(skip_whitespace)
@@ -326,7 +326,9 @@ describe('Lexer', () => {
 			const tokens = []
 			while (true) {
 				const t = next(lexer)
-				if (!t || t.type === TOKEN_EOF) break
+				if (!t || t.type === TOKEN_EOF) {
+					break
+				}
 				tokens.push(t)
 			}
 
@@ -379,7 +381,9 @@ describe('Lexer', () => {
 				const tokens = []
 				while (true) {
 					const t = next(lexer)
-					if (!t || t.type === TOKEN_EOF) break
+					if (!t || t.type === TOKEN_EOF) {
+						break
+					}
 					tokens.push(t)
 				}
 
@@ -762,16 +766,25 @@ describe('Lexer', () => {
 
 	describe('first-character classification', () => {
 		// Independent oracle: what the dispatch in next_token must decide from a lone first character
-		const is_letter = (c: number) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
-		const oracle_ident_start = (c: number) => is_letter(c) || c === 0x5f || c >= 0x80
-		const oracle_whitespace = (c: number) =>
-			c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c
-		const oracle_digit = (c: number) => c >= 0x30 && c <= 0x39
+		function is_letter(c: number) {
+			return (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
+		}
+		function oracle_ident_start(c: number) {
+			return is_letter(c) || c === 0x5f || c >= 0x80
+		}
+		function oracle_whitespace(c: number) {
+			return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c
+		}
+		function oracle_digit(c: number) {
+			return c >= 0x30 && c <= 0x39
+		}
 
 		test('is_ident_start matches letters, underscore and non-ASCII for every code unit', () => {
 			const mismatches: string[] = []
 			for (let c = 0; c <= 0xffff; c++) {
-				if (is_ident_start(c) !== oracle_ident_start(c)) mismatches.push(`0x${c.toString(16)}`)
+				if (is_ident_start(c) !== oracle_ident_start(c)) {
+					mismatches.push(`0x${c.toString(16)}`)
+				}
 			}
 			expect(mismatches).toEqual([])
 		})
@@ -800,7 +813,9 @@ describe('Lexer', () => {
 					// Whatever it is, it must cover the whole single character
 					lexer.token_start === 0 &&
 					lexer.token_end === 1
-				if (!ok) mismatches.push(`0x${c.toString(16)} -> type ${type}`)
+				if (!ok) {
+					mismatches.push(`0x${c.toString(16)} -> type ${type}`)
+				}
 			}
 			expect(mismatches).toEqual([])
 		})

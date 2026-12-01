@@ -1,4 +1,4 @@
-import { is_digit, CHAR_MINUS_HYPHEN, CHAR_PLUS, CHAR_PERIOD } from './string-utils'
+import { is_digit, CHAR_MINUS_HYPHEN, CHAR_PLUS, CHAR_PERIOD } from './string-utils.ts'
 
 /**
  * Find where a dimension's numeric part ends, e.g. 3 for "100px" or 2 for "2%".

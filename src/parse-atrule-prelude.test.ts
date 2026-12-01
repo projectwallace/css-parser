@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'vitest'
-import { parse } from './parse'
-import { parse_atrule_prelude } from './parse-atrule-prelude'
-import { walk } from './walk'
-import { parse_selector_list } from './parse-selector'
-import { CSSNode, type PlainCSSNode } from './css-node'
+import { parse } from './parse.ts'
+import { parse_atrule_prelude } from './parse-atrule-prelude.ts'
+import { walk } from './walk.ts'
+import { parse_selector_list } from './parse-selector.ts'
+import { CSSNode, type PlainCSSNode } from './css-node.ts'
 import type {
 	Atrule,
 	AtrulePrelude,
@@ -23,7 +23,7 @@ import type {
 	PreludeSelectorList,
 	Ratio,
 	Number as NumberNode,
-} from './node-types'
+} from './node-types.ts'
 import {
 	AT_RULE,
 	BLOCK,
@@ -47,7 +47,7 @@ import {
 	SELECTOR_LIST,
 	VALUE,
 	RATIO,
-} from './arena'
+} from './arena.ts'
 
 describe('At-Rule Prelude Nodes', () => {
 	describe('Locations', () => {
@@ -1332,9 +1332,11 @@ describe('At-Rule Prelude Nodes', () => {
 				const outer = (atRule.prelude as AtrulePrelude).children[0] as SupportsQuery
 
 				type Sliceable = { start: number; end: number; text: string; children?: Sliceable[] }
-				const check = (node: Sliceable) => {
+				function check(node: Sliceable) {
 					expect(css.slice(node.start, node.end)).toBe(node.text)
-					for (const child of node.children ?? []) check(child)
+					for (const child of node.children ?? []) {
+						check(child)
+					}
 				}
 				check(outer)
 				expect(outer.children.map((c) => c.text)).toEqual(['(a: 1)', 'and', '((b: 2) or (c: 3))'])
@@ -1817,7 +1819,9 @@ describe('At-Rule Prelude Nodes', () => {
 			})
 
 			describe('selector children', () => {
-				const scope = (prelude: string) => parse_atrule_prelude('scope', prelude) as any[]
+				function scope(prelude: string) {
+					return parse_atrule_prelude('scope', prelude) as any[]
+				}
 
 				test('parses both arguments into SelectorList children', () => {
 					const [start, op, end] = scope('(.a) to (.b)') as [
@@ -3188,7 +3192,9 @@ describe('@import layer() names match @layer', () => {
 	function layer_names(css: string): string[] {
 		const names: string[] = []
 		walk(parse(css), (node) => {
-			if (node.type === LAYER_NAME) names.push(node.name)
+			if (node.type === LAYER_NAME) {
+				names.push(node.name)
+			}
 		})
 		return names
 	}

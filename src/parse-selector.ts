@@ -1,6 +1,6 @@
 // Selector Parser - Parses CSS selectors into structured AST nodes
-import { Lexer } from './tokenize'
-import { CSSDataArena } from './arena'
+import { Lexer } from './tokenize.ts'
+import { CSSDataArena } from './arena.ts'
 import {
 	SELECTOR,
 	SELECTOR_LIST,
@@ -20,7 +20,7 @@ import {
 	OPERATOR,
 	FLAG_HAS_PARENS,
 	FLAG_HAS_NAMESPACE,
-} from './arena'
+} from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_HASH,
@@ -37,12 +37,12 @@ import {
 	TOKEN_STRING,
 	TOKEN_PERCENTAGE,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
 	skip_whitespace_forward,
 	skip_whitespace_and_comments_forward,
 	skip_whitespace_and_comments_backward,
-} from './parse-utils'
+} from './parse-utils.ts'
 import {
 	is_whitespace,
 	str_equals_range,
@@ -61,10 +61,10 @@ import {
 	CHAR_DOUBLE_QUOTE,
 	CHAR_COLON,
 	CHAR_MINUS_HYPHEN,
-} from './string-utils'
-import { ANplusBParser } from './parse-anplusb'
-import { CSSNode } from './css-node'
-import type { Selector, SelectorList } from './node-types'
+} from './string-utils.ts'
+import { ANplusBParser } from './parse-anplusb.ts'
+import { CSSNode } from './css-node.ts'
+import type { Selector, SelectorList } from './node-types.ts'
 
 // Pseudos whose argument is a selector (list). All others get plain identifier arguments.
 const SELECTOR_PSEUDOS = new Set([
@@ -162,7 +162,9 @@ export class SelectorParser {
 
 			// Check for comma (selector separator)
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.selector_end) break
+			if (this.lexer.pos >= this.selector_end) {
+				break
+			}
 
 			// Check for comma (comments are auto-skipped by lexer)
 			this.lexer.next_token(false)
@@ -286,10 +288,14 @@ export class SelectorParser {
 			const saved = this.lexer.save_position()
 			this.lexer.next_token(false)
 
-			if (this.lexer.token_start >= this.selector_end) break
+			if (this.lexer.token_start >= this.selector_end) {
+				break
+			}
 
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
 
 			const part = this.parse_simple_selector()
 			if (part === null) {
@@ -437,7 +443,9 @@ export class SelectorParser {
 		) {
 			this.lexer.pos++ // skip |
 			const node = this.parse_namespace_local_part(start, start, end - start)
-			if (node !== null) return node
+			if (node !== null) {
+				return node
+			}
 		}
 		// Invalid or no pipe found - restore position
 		this.lexer.restore_position(saved)
@@ -462,7 +470,9 @@ export class SelectorParser {
 		) {
 			this.lexer.pos++ // skip |
 			const node = this.parse_namespace_local_part(start, start, end - start)
-			if (node !== null) return node
+			if (node !== null) {
+				return node
+			}
 		}
 		// Invalid or no pipe found - restore position
 		this.lexer.restore_position(saved)
@@ -586,7 +596,9 @@ export class SelectorParser {
 		// Skip trailing whitespace and comments
 		end = skip_whitespace_and_comments_backward(this.source, end, start)
 
-		if (start >= end) return
+		if (start >= end) {
+			return
+		}
 
 		// Find attribute name (up to operator or end)
 		const name_start = start
@@ -1087,7 +1099,9 @@ export class SelectorParser {
 		let i = start
 		while (i < end - 1) {
 			i = skip_whitespace_and_comments_forward(this.source, i, end)
-			if (i >= end - 1) break
+			if (i >= end - 1) {
+				break
+			}
 
 			const ch1 = this.source.charCodeAt(i)
 			const ch2 = this.source.charCodeAt(i + 1)

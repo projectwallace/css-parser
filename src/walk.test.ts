@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest'
-import { parse } from './parse'
-import { parse_declaration } from './parse-declaration'
+import { parse } from './parse.ts'
+import { parse_declaration } from './parse-declaration.ts'
 import {
 	STYLESHEET,
 	STYLE_RULE,
@@ -16,8 +16,16 @@ import {
 	SELECTOR,
 	FUNCTION,
 	OPERATOR,
-} from './constants'
-import { walk, traverse, walk_declarations, walk_selectors, walk_values, SKIP, BREAK } from './walk'
+} from './constants.ts'
+import {
+	walk,
+	traverse,
+	walk_declarations,
+	walk_selectors,
+	walk_values,
+	SKIP,
+	BREAK,
+} from './walk.ts'
 
 describe('walk', () => {
 	test('should visit single node', () => {
@@ -155,7 +163,9 @@ describe('walk', () => {
 		walk(root, (node) => {
 			if (node.type === DECLARATION) {
 				const name = node.property
-				if (name) properties.push(name)
+				if (name) {
+					properties.push(name)
+				}
 			}
 		})
 
@@ -1038,7 +1048,9 @@ describe('traverse depth', () => {
 		const left: [number, number][] = []
 		traverse(root, {
 			enter(node) {
-				if (node.type === STYLE_RULE) return SKIP
+				if (node.type === STYLE_RULE) {
+					return SKIP
+				}
 			},
 			leave(node, depth) {
 				left.push([node.type, depth])

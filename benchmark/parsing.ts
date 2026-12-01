@@ -2,6 +2,7 @@
 // Benchmarks for the tokenizer, parsers and walkers (this package only).
 // Run with: pnpm run benchmark (uses --expose-gc for the memory table)
 import { Bench } from 'tinybench'
+// Import from dist (not src) on purpose: we benchmark the built output. Lint rule import/extensions is off for benchmark/ (see .oxlintrc.json).
 import {
 	parse,
 	parse_selector,
@@ -134,22 +135,24 @@ report(bench)
 
 const gc = (globalThis as { gc?: () => void }).gc
 
-if (gc) {
-	const measure_mb = (css: string, iterations = 3): number => {
-		let total = 0
-		for (let i = 0; i < iterations; i++) {
-			for (let j = 0; j < 5; j++) gc()
-			const before = process.memoryUsage()
-			const ast = parse(css)
-			walk(ast, (node) => {
-				void node.type
-			})
-			const after = process.memoryUsage()
-			total += after.heapUsed + after.external - (before.heapUsed + before.external)
+function measure_mb(css: string, iterations = 3): number {
+	let total = 0
+	for (let i = 0; i < iterations; i++) {
+		for (let j = 0; j < 5; j++) {
+			gc?.()
 		}
-		return total / iterations / 1024 / 1024
+		const before = process.memoryUsage()
+		const ast = parse(css)
+		walk(ast, (node) => {
+			void node.type
+		})
+		const after = process.memoryUsage()
+		total += after.heapUsed + after.external - (before.heapUsed + before.external)
 	}
+	return total / iterations / 1024 / 1024
+}
 
+if (gc) {
 	console.log('\n── Parse+Walk memory ──\n')
 	console.table(
 		Object.entries(files).map(([name, file]) => {

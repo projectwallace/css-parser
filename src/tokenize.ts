@@ -7,7 +7,7 @@ import {
 	CHAR_WHITESPACE_OR_NEWLINE,
 	CHAR_IDENT,
 	CHAR_IDENT_START,
-} from './char-types'
+} from './char-types.ts'
 
 // Local inline version for hot paths that still need it
 function is_newline(ch: number): boolean {
@@ -39,9 +39,8 @@ import {
 	TOKEN_EOF,
 	TOKEN_UNICODE_RANGE,
 	TOKEN_COMMENT,
-	type Token,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 
 // Character code constants for lexer
 const CHAR_LEFT_BRACE = 0x7b // {
@@ -183,7 +182,9 @@ export class Lexer {
 				let line_offset = this._line_offset
 				while (pos < source_length) {
 					const ch = source.charCodeAt(pos)
-					if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) break
+					if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) {
+						break
+					}
 					pos++
 					if ((char_types[ch] & CHAR_NEWLINE) !== 0) {
 						if (
@@ -587,7 +588,9 @@ export class Lexer {
 		// Inline advance: read ch once, pos++, then track newlines with already-read value
 		while (pos < source_length) {
 			const ch = source.charCodeAt(pos)
-			if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) break
+			if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) {
+				break
+			}
 			pos++
 			if ((char_types[ch] & CHAR_NEWLINE) !== 0) {
 				if (
@@ -669,7 +672,9 @@ export class Lexer {
 		let count = 0
 		while (count < 6 && this.pos < source_length) {
 			const ch = source.charCodeAt(this.pos)
-			if (!is_hex_digit(ch)) break
+			if (!is_hex_digit(ch)) {
+				break
+			}
 			this.pos++ // hex digits: 0-9, a-f, A-F — never newlines
 			count++
 		}
@@ -710,7 +715,9 @@ export class Lexer {
 		// Integer part — digits are never newlines, use pos++
 		while (pos < source_length) {
 			const ch = source.charCodeAt(pos)
-			if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+			if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+				break
+			}
 			pos++
 		}
 
@@ -721,7 +728,9 @@ export class Lexer {
 				pos++ // . is never a newline
 				while (pos < source_length) {
 					const ch = source.charCodeAt(pos)
-					if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+					if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+						break
+					}
 					pos++ // digits: never newlines
 				}
 			}
@@ -745,7 +754,9 @@ export class Lexer {
 					}
 					while (pos < source_length) {
 						const ch = source.charCodeAt(pos)
-						if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+						if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+							break
+						}
 						pos++ // digits: never newlines
 					}
 				}
@@ -794,11 +805,15 @@ export class Lexer {
 			// Handle escape sequences: \ followed by hex digits or any character
 			if (ch === CHAR_BACKSLASH) {
 				this.pos = pos
-				if (this.pos + 1 >= source_length) break
+				if (this.pos + 1 >= source_length) {
+					break
+				}
 
 				const next = source.charCodeAt(this.pos + 1)
 
-				if (is_newline(next)) break
+				if (is_newline(next)) {
+					break
+				}
 
 				this.pos++ // consume \ — backslash is never a newline
 
@@ -806,7 +821,9 @@ export class Lexer {
 					this.pos++ // consume first hex digit — hex digits: never newlines
 					// Consume up to 5 more hex digits (total 6)
 					for (let i = 0; i < 5 && this.pos < source_length; i++) {
-						if (!is_hex_digit(source.charCodeAt(this.pos))) break
+						if (!is_hex_digit(source.charCodeAt(this.pos))) {
+							break
+						}
 						this.pos++ // hex digits: never newlines
 					}
 					// Consume optional whitespace after hex escape (may be newline)
@@ -867,7 +884,9 @@ export class Lexer {
 		while (this.pos < source_length && hex_digits < 6) {
 			const ch = source.charCodeAt(this.pos)
 			if (is_hex_digit(ch)) {
-				if (has_question) break
+				if (has_question) {
+					break
+				}
 				this.pos++
 				hex_digits++
 			} else if (ch === CHAR_QUESTION_MARK) {
@@ -905,8 +924,6 @@ export class Lexer {
 	}
 
 	consume_at_keyword(start_line: number, start_column: number): TokenType {
-		const source = this.source
-		const source_length = source.length
 		const start = this.pos
 		const pos = this.consume_name(start + 1) // Skip @ — never a newline
 
@@ -923,13 +940,17 @@ export class Lexer {
 			const ch = source.charCodeAt(pos)
 			if (ch === CHAR_BACKSLASH) {
 				// A backslash at EOF or before a newline is not an escape
-				if (pos + 1 >= source_length || is_newline(source.charCodeAt(pos + 1))) break
+				if (pos + 1 >= source_length || is_newline(source.charCodeAt(pos + 1))) {
+					break
+				}
 				this.pos = pos
 				this.consume_escape()
 				pos = this.pos
 				continue
 			}
-			if (ch < 0x80 && (char_types[ch] & CHAR_IDENT) === 0) break
+			if (ch < 0x80 && (char_types[ch] & CHAR_IDENT) === 0) {
+				break
+			}
 			pos++
 		}
 		return pos
@@ -943,7 +964,9 @@ export class Lexer {
 		this.pos += 2 // backslash + first escaped char: never newlines
 		if (is_hex_digit(next)) {
 			for (let i = 0; i < 5 && this.pos < source_length; i++) {
-				if (!is_hex_digit(source.charCodeAt(this.pos))) break
+				if (!is_hex_digit(source.charCodeAt(this.pos))) {
+					break
+				}
 				this.pos++
 			}
 			if (this.pos < source_length) {
@@ -956,8 +979,6 @@ export class Lexer {
 	}
 
 	consume_hash(start_line: number, start_column: number): TokenType {
-		const source = this.source
-		const source_length = source.length
 		const start = this.pos
 		const pos = this.consume_name(start + 1) // Skip # — never a newline
 
@@ -968,7 +989,9 @@ export class Lexer {
 	advance(count: number = 1): void {
 		// Fast path for advance(1) - most common case
 		if (count === 1) {
-			if (this.pos >= this.source.length) return
+			if (this.pos >= this.source.length) {
+				return
+			}
 
 			const ch = this.source.charCodeAt(this.pos)
 			this.pos++
@@ -991,7 +1014,9 @@ export class Lexer {
 
 		// General case for count > 1
 		for (let i = 0; i < count; i++) {
-			if (this.pos >= this.source.length) break
+			if (this.pos >= this.source.length) {
+				break
+			}
 
 			const ch = this.source.charCodeAt(this.pos)
 			this.pos++
@@ -1015,7 +1040,9 @@ export class Lexer {
 
 	peek(offset: number = 1): number {
 		const index = this.pos + offset
-		if (index >= this.source.length) return 0
+		if (index >= this.source.length) {
+			return 0
+		}
 		return this.source.charCodeAt(index)
 	}
 

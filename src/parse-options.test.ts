@@ -1,9 +1,9 @@
 import { describe, test, expect, vi } from 'vitest'
-import { parse } from './parse'
-import { SELECTOR_LIST, STYLE_RULE, DECLARATION, VALUE, AT_RULE, RAW } from './arena'
-import { PlainCSSNode } from './css-node'
-import type { CommentInfo } from './tokenize'
-import type { Rule, Atrule, Declaration, CSSNode } from './node-types'
+import { parse } from './parse.ts'
+import { SELECTOR_LIST, STYLE_RULE, DECLARATION, VALUE, AT_RULE, RAW } from './arena.ts'
+import { PlainCSSNode } from './css-node.ts'
+import type { CommentInfo } from './tokenize.ts'
+import type { Rule, Atrule, Declaration, CSSNode } from './node-types.ts'
 
 describe('Parser Options', () => {
 	const css = 'body { color: red; }'

@@ -16,7 +16,7 @@
 // All interfaces are erased at compile time — zero bytes in the JS output.
 // Type predicates compile to a single integer comparison each.
 
-import type { CSSNodeType, TypeName, CloneOptions, PlainCSSNode } from './css-node'
+import type { CSSNodeType, TypeName, CloneOptions, PlainCSSNode } from './css-node.ts'
 
 export type { CloneOptions, PlainCSSNode }
 import {
@@ -66,7 +66,7 @@ import {
 	FEATURE_RANGE,
 	AT_RULE_PRELUDE,
 	RATIO,
-} from './arena'
+} from './arena.ts'
 
 // ---------------------------------------------------------------------------
 // Contains only properties that are present and meaningful on EVERY node type.

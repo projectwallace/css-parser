@@ -1,7 +1,7 @@
 // Value Node Parser - shared recursive value-token parsing, used by both ValueParser
 // (declaration values) and AtRulePreludeParser (feature values), so calc()/env()/var()
 // get the same structured tree everywhere instead of an opaque text span.
-import { Lexer } from './tokenize'
+import { Lexer } from './tokenize.ts'
 import {
 	CSSDataArena,
 	IDENTIFIER,
@@ -18,7 +18,7 @@ import {
 	IF_CONDITION,
 	VALUE,
 	PRELUDE_OPERATOR,
-} from './arena'
+} from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_NUMBER,
@@ -38,19 +38,18 @@ import {
 	TOKEN_WHITESPACE,
 	TOKEN_COMMENT,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
 	CHAR_MINUS_HYPHEN,
 	CHAR_PLUS,
 	CHAR_ASTERISK,
 	CHAR_FORWARD_SLASH,
 	CHAR_EQUALS,
-	str_equals,
 	str_equals_range,
 	is_and_or_not_range,
-} from './string-utils'
-import { ConditionParser } from './parse-condition'
-import { AtRulePreludeParser } from './parse-atrule-prelude'
+} from './string-utils.ts'
+import { ConditionParser } from './parse-condition.ts'
+import { AtRulePreludeParser } from './parse-atrule-prelude.ts'
 
 export class ValueNodeParser {
 	protected lexer: Lexer
@@ -102,10 +101,14 @@ export class ValueNodeParser {
 			this.lexer.next_token(true)
 
 			// Stop if we've reached the end of the range
-			if (this.lexer.token_start >= this.end) break
+			if (this.lexer.token_start >= this.end) {
+				break
+			}
 
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
 
 			// Parse this token into a value node (token_type already cached in lexer.token_type)
 			const node = this.parse_value_node()
@@ -224,8 +227,12 @@ export class ValueNodeParser {
 		while ((!bounded || this.lexer.pos < this.end) && depth > 0) {
 			this.lexer.next_token(false)
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
-			if (bounded && this.lexer.token_start >= this.end) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
+			if (bounded && this.lexer.token_start >= this.end) {
+				break
+			}
 
 			if (!seen_first_token && token_type !== TOKEN_WHITESPACE && token_type !== TOKEN_COMMENT) {
 				seen_first_token = true
@@ -349,8 +356,12 @@ export class ValueNodeParser {
 			this.lexer.next_token(true)
 
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
-			if (this.lexer.token_start >= this.end) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
+			if (this.lexer.token_start >= this.end) {
+				break
+			}
 
 			// Check for closing paren
 			// Note: We don't track paren_depth for TOKEN_LEFT_PAREN or TOKEN_FUNCTION here
@@ -419,8 +430,12 @@ export class ValueNodeParser {
 			this.lexer.next_token(false)
 			const tt = this.lexer.token_type
 
-			if (tt === TOKEN_EOF) break
-			if (this.lexer.token_start >= this.end) break
+			if (tt === TOKEN_EOF) {
+				break
+			}
+			if (this.lexer.token_start >= this.end) {
+				break
+			}
 
 			if (tt === TOKEN_RIGHT_PAREN) {
 				content_end = this.lexer.token_start
@@ -429,7 +444,9 @@ export class ValueNodeParser {
 			}
 
 			// Skip whitespace and any stray separators between branches
-			if (tt === TOKEN_WHITESPACE || tt === TOKEN_SEMICOLON || tt === TOKEN_COLON) continue
+			if (tt === TOKEN_WHITESPACE || tt === TOKEN_SEMICOLON || tt === TOKEN_COLON) {
+				continue
+			}
 
 			// ── Condition ──────────────────────────────────────────────────────
 			const branch_start = this.lexer.token_start
@@ -437,7 +454,9 @@ export class ValueNodeParser {
 			const branch_col = this.lexer.token_column
 
 			const condition_node = this.parse_if_condition()
-			if (condition_node === null) continue
+			if (condition_node === null) {
+				continue
+			}
 
 			const condition_end_pos =
 				this.arena.get_start_offset(condition_node) + this.arena.get_length(condition_node)
@@ -447,9 +466,15 @@ export class ValueNodeParser {
 			while (this.lexer.pos < this.end) {
 				this.lexer.next_token(false)
 				const t = this.lexer.token_type
-				if (t === TOKEN_EOF) break
-				if (this.lexer.token_start >= this.end) break
-				if (t === TOKEN_WHITESPACE) continue
+				if (t === TOKEN_EOF) {
+					break
+				}
+				if (this.lexer.token_start >= this.end) {
+					break
+				}
+				if (t === TOKEN_WHITESPACE) {
+					continue
+				}
 				if (t === TOKEN_COLON) {
 					colon_found = true
 					break
@@ -475,11 +500,19 @@ export class ValueNodeParser {
 				while (this.lexer.pos < this.end) {
 					this.lexer.next_token(false)
 					const t = this.lexer.token_type
-					if (t === TOKEN_EOF) break
-					if (this.lexer.token_start >= this.end) break
-					if (t === TOKEN_WHITESPACE) continue
+					if (t === TOKEN_EOF) {
+						break
+					}
+					if (this.lexer.token_start >= this.end) {
+						break
+					}
+					if (t === TOKEN_WHITESPACE) {
+						continue
+					}
 
-					if (t === TOKEN_SEMICOLON) break // end of this branch
+					if (t === TOKEN_SEMICOLON) {
+						break
+					} // end of this branch
 
 					if (t === TOKEN_RIGHT_PAREN) {
 						content_end = this.lexer.token_start
@@ -533,7 +566,9 @@ export class ValueNodeParser {
 			}
 
 			const branch_children: number[] = [condition_node]
-			if (value_node !== null) branch_children.push(value_node)
+			if (value_node !== null) {
+				branch_children.push(value_node)
+			}
 			this.arena.append_children(branch_node, branch_children)
 			branches.push(branch_node)
 		}
@@ -552,8 +587,12 @@ export class ValueNodeParser {
 	private next_significant_token(): TokenType {
 		while (this.lexer.pos < this.end) {
 			this.lexer.next_token(false)
-			if (this.lexer.token_start >= this.end) return TOKEN_EOF
-			if (this.lexer.token_type === TOKEN_WHITESPACE) continue
+			if (this.lexer.token_start >= this.end) {
+				return TOKEN_EOF
+			}
+			if (this.lexer.token_type === TOKEN_WHITESPACE) {
+				continue
+			}
 			return this.lexer.token_type
 		}
 		return TOKEN_EOF
@@ -610,14 +649,19 @@ export class ValueNodeParser {
 
 			if (component !== null) {
 				component_count++
-				if (first === 0) first = component
-				else this.arena.set_next_sibling(last, component)
+				if (first === 0) {
+					first = component
+				} else {
+					this.arena.set_next_sibling(last, component)
+				}
 				last = component
 			}
 
 			// Only a test function or a not/and/or operator can be followed by more of the
 			// condition; anything else ends the condition here.
-			if (tt !== TOKEN_FUNCTION && !is_operator) break
+			if (tt !== TOKEN_FUNCTION && !is_operator) {
+				break
+			}
 
 			const saved = this.lexer.save_position()
 			const next_tt = this.next_significant_token()
@@ -635,8 +679,12 @@ export class ValueNodeParser {
 			break
 		}
 
-		if (first === 0) return null
-		if (component_count === 1 && !compound) return first
+		if (first === 0) {
+			return null
+		}
+		if (component_count === 1 && !compound) {
+			return first
+		}
 
 		// Compound condition — wrap the flat not/and/or/function chain in an IF_CONDITION node
 		const wrapper_start = this.arena.get_start_offset(first)
@@ -791,11 +839,17 @@ export class ValueNodeParser {
 		const nodes: number[] = []
 		while (this.lexer.pos < this.end) {
 			this.lexer.next_token(true)
-			if (this.lexer.token_start >= this.end) break
+			if (this.lexer.token_start >= this.end) {
+				break
+			}
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
 			const node = this.parse_value_node()
-			if (node !== null) nodes.push(node)
+			if (node !== null) {
+				nodes.push(node)
+			}
 		}
 
 		this.lexer.restore_position(saved_pos)
@@ -825,8 +879,12 @@ export class ValueNodeParser {
 			this.lexer.next_token(true)
 
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) break
-			if (this.lexer.token_start >= this.end) break
+			if (token_type === TOKEN_EOF) {
+				break
+			}
+			if (this.lexer.token_start >= this.end) {
+				break
+			}
 
 			// Check for closing paren BEFORE parsing child nodes
 			// This is important because child nodes (like nested parentheses or functions)

@@ -380,7 +380,9 @@ export class CSSDataArena {
 	// Link multiple child nodes to a parent
 	// Children are linked as siblings in the order provided
 	append_children(parent_index: number, children: number[]): void {
-		if (children.length === 0) return
+		if (children.length === 0) {
+			return
+		}
 
 		const offset = this.node_offset(parent_index)
 		this.view.setUint32(offset + 4, children[0], true) // firstChild
@@ -393,7 +395,9 @@ export class CSSDataArena {
 
 	// Shrink the buffer to the live node count, releasing wasted capacity. Call once after parsing; no-op if already tight.
 	trim(): void {
-		if (this.count === this.capacity) return
+		if (this.count === this.capacity) {
+			return
+		}
 		const byte_count = this.count * BYTES_PER_NODE
 		const new_buffer = new ArrayBuffer(byte_count)
 		new Uint8Array(new_buffer).set(new Uint8Array(this.buffer, 0, byte_count))

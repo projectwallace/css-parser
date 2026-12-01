@@ -119,7 +119,9 @@ export function str_starts_with(prefix: string, str: string): boolean {
 		const cb = prefix.charCodeAt(i)
 
 		// normalize only the string char (prefix is already lowercase)
-		if (ca >= 65 && ca <= 90) ca |= 32 // A-Z → a-z
+		if (ca >= 65 && ca <= 90) {
+			ca |= 32
+		} // A-Z → a-z
 
 		if (ca !== cb) {
 			return false
@@ -141,7 +143,9 @@ export function str_index_of(search_char: string, str: string): number {
 		for (let i = 0; i < str.length; i++) {
 			let ca = str.charCodeAt(i)
 			// normalize only the string char (search_char is already lowercase)
-			if (ca >= 65 && ca <= 90) ca |= 32 // A-Z → a-z
+			if (ca >= 65 && ca <= 90) {
+				ca |= 32
+			} // A-Z → a-z
 			if (ca === search_code) {
 				return i
 			}
@@ -155,7 +159,9 @@ export function str_index_of(search_char: string, str: string): number {
 		for (let j = 0; j < search_char.length; j++) {
 			let ca = str.charCodeAt(i + j)
 			const cb = search_char.charCodeAt(j)
-			if (ca >= 65 && ca <= 90) ca |= 32 // A-Z → a-z
+			if (ca >= 65 && ca <= 90) {
+				ca |= 32
+			} // A-Z → a-z
 			if (ca !== cb) {
 				match = false
 				break
@@ -210,7 +216,9 @@ export function is_vendor_prefixed(source: string, start?: number, end?: number)
 /** True if the string is a CSS custom property (starts with `--`). */
 export function is_custom(str: string): boolean {
 	// Must start with two hyphens and have at least one character after
-	if (str.length < 3) return false
+	if (str.length < 3) {
+		return false
+	}
 	return str.charCodeAt(0) === CHAR_MINUS_HYPHEN && str.charCodeAt(1) === CHAR_MINUS_HYPHEN
 }
 
@@ -258,7 +266,9 @@ export function property_basename(str: string): string {
 		}
 		// `-webkit-foo` → `foo`; a lone `-` (`-color`) is a browser hack
 		const name = start === 0 ? str : str.substring(start)
-		if (is_vendor_prefixed(name)) return strip_vendor_prefix(name).toLowerCase()
+		if (is_vendor_prefixed(name)) {
+			return strip_vendor_prefix(name).toLowerCase()
+		}
 		return name.substring(1).toLowerCase()
 	}
 	return (start === 0 ? str : str.substring(start)).toLowerCase()
@@ -296,7 +306,11 @@ export function strip_value_hack(str: string): string {
 			break
 		}
 	}
-	if (end === str.length) return str
-	while (end > 0 && is_whitespace(str.charCodeAt(end - 1))) end--
+	if (end === str.length) {
+		return str
+	}
+	while (end > 0 && is_whitespace(str.charCodeAt(end - 1))) {
+		end--
+	}
 	return str.substring(0, end)
 }
