@@ -21,6 +21,7 @@ export const CHAR_PIPE = 0x7c // |
 export const CHAR_DOLLAR = 0x24 // $
 export const CHAR_CARET = 0x5e // ^
 export const CHAR_COLON = 0x3a // :
+export const CHAR_COMMA = 0x2c // ,
 export const CHAR_LESS_THAN = 0x3c // <
 export const CHAR_LEFT_BRACE = 0x7b // {
 export const CHAR_SEMICOLON = 0x3b // ;

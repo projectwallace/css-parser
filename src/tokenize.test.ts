@@ -884,3 +884,86 @@ describe('tokenize', () => {
 		expect(calls).toBe(0)
 	})
 })
+
+describe('Lexer.skip_to_closing_paren', () => {
+	// Reference behavior: tokenize one token at a time, tracking paren depth
+	function scan_by_tokens(source: string, start: number, end: number) {
+		const lexer = new Lexer(source)
+		lexer.seek(start, 1, start + 1)
+		let depth = 1
+		let matched = false
+		while (lexer.pos < end && depth > 0) {
+			const type = lexer.next_token(false)
+			if (type === TOKEN_LEFT_PAREN || type === TOKEN_FUNCTION) {
+				depth++
+			} else if (type === TOKEN_RIGHT_PAREN) {
+				depth--
+				if (depth === 0) {
+					matched = true
+					break
+				}
+			}
+		}
+		return { lexer, matched }
+	}
+
+	const inputs = [
+		'a)',
+		'a, b) c',
+		'(a)) b',
+		'not(.a, :is(.b)))',
+		'")" )',
+		"'(' )",
+		'"a\\")" )',
+		'/* ) */ )',
+		'/* ( */ a)',
+		'\\) )',
+		'a\\)b)',
+		'\\31 )',
+		'a\nb\r\nc\rd\fe)',
+		'"line\\\nbreak" )',
+		'"unterminated\n)',
+		'a / b )',
+		'日本語)',
+		'a\\',
+		'a\\\n)',
+		'((a)',
+		'a',
+		'',
+		')',
+	]
+
+	test.each(inputs)('matches token-by-token scanning for %j', (source) => {
+		const expected = scan_by_tokens(source, 0, source.length)
+
+		const lexer = new Lexer(source)
+		const matched = lexer.skip_to_closing_paren(source.length)
+
+		expect(matched).toBe(expected.matched)
+		expect(lexer.pos).toBe(expected.lexer.pos)
+		expect(lexer.line).toBe(expected.lexer.line)
+		expect(lexer.column).toBe(expected.lexer.column)
+		expect(lexer.token_type).toBe(expected.lexer.token_type)
+		expect(lexer.token_start).toBe(expected.lexer.token_start)
+		expect(lexer.token_end).toBe(expected.lexer.token_end)
+		expect(lexer.token_line).toBe(expected.lexer.token_line)
+		expect(lexer.token_column).toBe(expected.lexer.token_column)
+	})
+
+	test('respects the end boundary', () => {
+		const source = 'a, b) c)'
+		const lexer = new Lexer(source)
+		expect(lexer.skip_to_closing_paren(3)).toBe(false)
+		expect(lexer.pos).toBe(3)
+	})
+
+	test('leaves the lexer at the closing paren token', () => {
+		const lexer = new Lexer('x(a, b) c')
+		lexer.seek(2, 1, 3)
+		expect(lexer.skip_to_closing_paren(9)).toBe(true)
+		expect(lexer.token_type).toBe(TOKEN_RIGHT_PAREN)
+		expect(lexer.token_start).toBe(6)
+		expect(lexer.token_end).toBe(7)
+		expect(lexer.pos).toBe(7)
+	})
+})
