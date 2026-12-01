@@ -258,7 +258,9 @@ export type Block = WithClone<
 			for_each(callback: (child: BlockChild) => void | boolean): void
 			map<R>(callback: (child: BlockChild, index: number) => R): R[]
 			filter(predicate: (child: BlockChild, index: number) => unknown): BlockChild[]
-			reduce(callback: (acc: BlockChild, child: BlockChild, index: number) => BlockChild): BlockChild
+			reduce(
+				callback: (acc: BlockChild, child: BlockChild, index: number) => BlockChild,
+			): BlockChild
 			reduce<R>(callback: (acc: R, child: BlockChild, index: number) => R, initial: R): R
 			some(predicate: (child: BlockChild, index: number) => unknown): boolean
 			every(predicate: (child: BlockChild, index: number) => unknown): boolean
