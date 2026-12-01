@@ -54,6 +54,28 @@ describe('CSSNode', () => {
 			expect(seen).toHaveLength(2)
 		})
 
+		test('map, filter, reduce, some, every iterate children', () => {
+			const root = parse('a {} b {} c {}')
+			expect(root.map((c, i) => `${i}:${c.text}`)).toEqual(['0:a {}', '1:b {}', '2:c {}'])
+			expect(root.filter((c, i) => i !== 1).map((c) => c.text)).toEqual(['a {}', 'c {}'])
+			expect(root.reduce((n) => n + 1, 0)).toBe(3)
+			expect(root.reduce((acc, c) => (c.text > acc.text ? c : acc)).text).toBe('c {}')
+			expect(root.some((c) => c.text === 'b {}')).toBe(true)
+			expect(root.some((c) => c.text === 'x')).toBe(false)
+			expect(root.every((c) => c.text.endsWith('{}'))).toBe(true)
+			expect(root.every((c, i) => i < 2)).toBe(false)
+		})
+
+		test('reduce without initial value throws on empty node, other methods handle it', () => {
+			const empty = parse('')
+			expect(() => empty.reduce((a) => a)).toThrow(TypeError)
+			expect(empty.reduce((n) => n + 1, 0)).toBe(0)
+			expect(empty.map((c) => c)).toEqual([])
+			expect(empty.filter(() => true)).toEqual([])
+			expect(empty.some(() => true)).toBe(false)
+			expect(empty.every(() => false)).toBe(true)
+		})
+
 		test('should be iterable with for-of', () => {
 			const source = 'body { color: red; margin: 0; padding: 10px; }'
 			const root = parse(source, { parse_selectors: false, parse_values: false })

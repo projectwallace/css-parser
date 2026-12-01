@@ -133,6 +133,12 @@ export interface WithChildren<T = AnyNode> {
 	[Symbol.iterator](): Iterator<T>
 	/** Much faster than iterating (generator); prefer in hot paths. Return `false` from the callback to stop early. */
 	for_each(callback: (child: T) => void | boolean): void
+	map<R>(callback: (child: T, index: number) => R): R[]
+	filter(predicate: (child: T, index: number) => unknown): T[]
+	reduce(callback: (acc: T, child: T, index: number) => T): T
+	reduce<R>(callback: (acc: R, child: T, index: number) => R, initial: R): R
+	some(predicate: (child: T, index: number) => unknown): boolean
+	every(predicate: (child: T, index: number) => unknown): boolean
 }
 
 /**
@@ -250,6 +256,12 @@ export type Block = WithClone<
 			readonly children: BlockChild[]
 			[Symbol.iterator](): Iterator<BlockChild>
 			for_each(callback: (child: BlockChild) => void | boolean): void
+			map<R>(callback: (child: BlockChild, index: number) => R): R[]
+			filter(predicate: (child: BlockChild, index: number) => unknown): BlockChild[]
+			reduce(callback: (acc: BlockChild, child: BlockChild, index: number) => BlockChild): BlockChild
+			reduce<R>(callback: (acc: R, child: BlockChild, index: number) => R, initial: R): R
+			some(predicate: (child: BlockChild, index: number) => unknown): boolean
+			every(predicate: (child: BlockChild, index: number) => unknown): boolean
 		}
 >
 
