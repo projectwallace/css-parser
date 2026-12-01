@@ -101,16 +101,24 @@ SKIP_SCAN_INTERESTING[CHAR_CARRIAGE_RETURN] = 1
 SKIP_SCAN_INTERESTING[CHAR_FORM_FEED] = 1
 SKIP_SCAN_INTERESTING[CHAR_BACKSLASH] = 1
 
-// Stop characters skip_to_declaration_stop() reports back: statement/block/paren
-// delimiters plus '!' for !important. The caller (parse-declaration.ts) decides what
-// each one means; this table only flags which are worth stopping for.
-const DECL_VALUE_STOP = new Uint8Array(128)
-DECL_VALUE_STOP[CHAR_SEMICOLON] = 1
-DECL_VALUE_STOP[CHAR_LEFT_BRACE] = 1
-DECL_VALUE_STOP[CHAR_RIGHT_BRACE] = 1
-DECL_VALUE_STOP[CHAR_LEFT_PAREN] = 1
-DECL_VALUE_STOP[CHAR_RIGHT_PAREN] = 1
-DECL_VALUE_STOP[CHAR_EXCLAMATION] = 1
+// Classification for skip_to_declaration_stop(), so an ordinary char costs a single lookup:
+// 0 = ordinary, DECL_SCAN_STOP = a stop character reported back to the caller (statement/block/paren
+// delimiters plus '!' for !important; parse-declaration.ts decides what each one means), and
+// DECL_SCAN_INSPECT = needs a closer look (quotes, comment-starting '/', backslash, newlines).
+const DECL_SCAN_STOP = 1
+const DECL_SCAN_INSPECT = 2
+const DECL_SCAN = new Uint8Array(128)
+for (let i = 0; i < 128; i++) {
+	if (SKIP_SCAN_INTERESTING[i] !== 0) {
+		DECL_SCAN[i] = DECL_SCAN_INSPECT
+	}
+}
+DECL_SCAN[CHAR_SEMICOLON] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_LEFT_BRACE] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_RIGHT_BRACE] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_LEFT_PAREN] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_RIGHT_PAREN] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_EXCLAMATION] = DECL_SCAN_STOP
 
 export interface LexerPosition {
 	pos: number
@@ -521,14 +529,15 @@ export class Lexer {
 		while (pos < end) {
 			const ch = source.charCodeAt(pos)
 
-			if (ch < 128 && DECL_VALUE_STOP[ch] !== 0) {
-				this.pos = pos
-				return ch
-			}
-
-			if (ch >= 128 || SKIP_SCAN_INTERESTING[ch] === 0) {
+			const kind = ch < 128 ? DECL_SCAN[ch] : 0
+			if (kind === 0) {
 				pos++
 				continue
+			}
+
+			if (kind === DECL_SCAN_STOP) {
+				this.pos = pos
+				return ch
 			}
 
 			if (ch === CHAR_BACKSLASH) {
