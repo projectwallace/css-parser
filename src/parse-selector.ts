@@ -30,8 +30,6 @@ import {
 	TOKEN_LEFT_BRACKET,
 	TOKEN_RIGHT_BRACKET,
 	TOKEN_FUNCTION,
-	TOKEN_LEFT_PAREN,
-	TOKEN_RIGHT_PAREN,
 	TOKEN_EOF,
 	TOKEN_WHITESPACE,
 	TOKEN_STRING,
@@ -760,22 +758,11 @@ export class SelectorParser {
 		let content_end = content_start
 
 		// Find matching )
-		let paren_depth = 1
 		let end = this.lexer.token_end
 
-		while (this.lexer.pos < this.selector_end && paren_depth > 0) {
-			this.lexer.next_token(false)
-			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_LEFT_PAREN || token_type === TOKEN_FUNCTION) {
-				paren_depth++
-			} else if (token_type === TOKEN_RIGHT_PAREN) {
-				paren_depth--
-				if (paren_depth === 0) {
-					content_end = this.lexer.token_start // Position before ')'
-					end = this.lexer.token_end
-					break
-				}
-			}
+		if (this.lexer.skip_to_closing_paren(this.selector_end)) {
+			content_end = this.lexer.token_start // Position before ')'
+			end = this.lexer.token_end
 		}
 
 		const node = this.create_node(

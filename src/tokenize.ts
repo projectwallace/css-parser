@@ -582,6 +582,101 @@ export class Lexer {
 		return 0
 	}
 
+	// Fast-forward to the ')' closing an already-open '(' or function call (nesting depth 1),
+	// without tokenizing what's in between: strings, comments and escapes are skipped so a ')'
+	// inside them doesn't count. For callers that find the end of a parenthesized span and
+	// parse its content separately afterward.
+	//
+	// Returns true with this.pos just past the ')' and token_* describing that ')' token, as if
+	// next_token() had just returned it. Returns false if no closing ')' starts before `end`;
+	// then the remainder is tokenized so the lexer ends up exactly as token-by-token scanning
+	// would have left it.
+	skip_to_closing_paren(end: number): boolean {
+		const source = this.source
+		const source_length = source.length
+		const start_pos = this.pos
+		const start_line = this._line
+		const start_line_offset = this._line_offset
+		let pos = start_pos
+		let depth = 1
+
+		while (pos < end) {
+			const ch = source.charCodeAt(pos)
+
+			if (ch === CHAR_LEFT_PAREN) {
+				depth++
+				pos++
+				continue
+			}
+
+			if (ch === CHAR_RIGHT_PAREN) {
+				depth--
+				if (depth === 0) {
+					this.pos = pos + 1
+					this.make_token(TOKEN_RIGHT_PAREN, pos, pos + 1, this._line, pos - this._line_offset + 1)
+					return true
+				}
+				pos++
+				continue
+			}
+
+			if (ch >= 128 || SKIP_SCAN_INTERESTING[ch] === 0) {
+				pos++
+				continue
+			}
+
+			if (ch === CHAR_BACKSLASH) {
+				// Valid escape: the next code point (e.g. a paren) is part of the ident, not special.
+				// A backslash before a newline isn't an escape; let the newline be tracked normally.
+				const next = pos + 1 < source_length ? source.charCodeAt(pos + 1) : 0
+				pos +=
+					next === CHAR_LINE_FEED || next === CHAR_CARRIAGE_RETURN || next === CHAR_FORM_FEED
+						? 1
+						: 2
+				continue
+			}
+
+			if (ch === CHAR_DOUBLE_QUOTE || ch === CHAR_SINGLE_QUOTE) {
+				this.pos = pos
+				this.consume_string(ch, this._line, 1)
+				pos = this.pos
+				continue
+			}
+
+			if (ch === CHAR_FORWARD_SLASH) {
+				if (pos + 1 < source_length && source.charCodeAt(pos + 1) === CHAR_ASTERISK) {
+					this.pos = pos
+					this._skip_comment()
+					pos = this.pos
+				} else {
+					pos++
+				}
+				continue
+			}
+
+			// Newline (LF, CR, or FF) - track line/column even though we're not building tokens
+			pos++
+			if (
+				ch === CHAR_CARRIAGE_RETURN &&
+				pos < source_length &&
+				source.charCodeAt(pos) === CHAR_LINE_FEED
+			) {
+				pos++
+			}
+			this._line++
+			this._line_offset = pos
+		}
+
+		// No closing paren: rewind and tokenize the rest
+		this.pos = start_pos
+		this._line = start_line
+		this._line_offset = start_line_offset
+		while (this.pos < end) {
+			this.next_token(false)
+		}
+		return false
+	}
+
 	consume_whitespace(start_line: number, start_column: number): TokenType {
 		const source = this.source
 		const source_length = source.length

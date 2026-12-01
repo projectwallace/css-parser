@@ -3290,3 +3290,21 @@ newlines */
 		})
 	})
 })
+
+describe('Pseudo function parentheses', () => {
+	test.each([
+		['a:not([x=")"], .b):hover', ':not([x=")"], .b)'],
+		['a:not(.b /* ) */, .c):hover', ':not(.b /* ) */, .c)'],
+		['a:not(.b\\), .c):hover', ':not(.b\\), .c)'],
+		['a:is(:not(.b), (.c)):hover', ':is(:not(.b), (.c))'],
+	])('finds the matching ) in %s', (source, expected) => {
+		const pseudo = parse_selector_list(source).first_child!.children[1]
+		expect(pseudo.text).toBe(expected)
+		expect(pseudo.next_sibling?.text).toBe(':hover')
+	})
+
+	test('unbalanced pseudo function ends at the end of the selector', () => {
+		const pseudo = parse_selector_list('a:not(.b, .c').first_child!.children[1]
+		expect(pseudo.text).toBe(':not(')
+	})
+})
