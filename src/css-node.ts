@@ -888,6 +888,72 @@ export class CSSNode {
 		}
 	}
 
+	/** Like `Array.prototype.map` over the children. */
+	map<T>(callback: (child: CSSNode, index: number) => T): T[] {
+		const result: T[] = []
+		let i = 0
+		let child = this.first_child
+		while (child) {
+			result.push(callback(child, i++))
+			child = child.next_sibling
+		}
+		return result
+	}
+
+	/** Like `Array.prototype.filter` over the children. */
+	filter(predicate: (child: CSSNode, index: number) => unknown): CSSNode[] {
+		const result: CSSNode[] = []
+		let i = 0
+		let child = this.first_child
+		while (child) {
+			if (predicate(child, i++)) result.push(child)
+			child = child.next_sibling
+		}
+		return result
+	}
+
+	/** Like `Array.prototype.reduce` over the children. Without `initial`, the first child is the starting value. */
+	reduce<T = CSSNode>(callback: (acc: T, child: CSSNode, index: number) => T, initial?: T): T {
+		let i = 0
+		let child = this.first_child
+		let acc: T
+		if (arguments.length >= 2) {
+			acc = initial as T
+		} else {
+			if (!child) throw new TypeError('Reduce of empty node with no initial value')
+			acc = child as unknown as T
+			child = child.next_sibling
+			i = 1
+		}
+		while (child) {
+			acc = callback(acc, child, i++)
+			child = child.next_sibling
+		}
+		return acc
+	}
+
+	/** True if `predicate` returns truthy for at least one child. */
+	some(predicate: (child: CSSNode, index: number) => unknown): boolean {
+		let i = 0
+		let child = this.first_child
+		while (child) {
+			if (predicate(child, i++)) return true
+			child = child.next_sibling
+		}
+		return false
+	}
+
+	/** True if `predicate` returns truthy for every child (true when there are no children). */
+	every(predicate: (child: CSSNode, index: number) => unknown): boolean {
+		let i = 0
+		let child = this.first_child
+		while (child) {
+			if (!predicate(child, i++)) return false
+			child = child.next_sibling
+		}
+		return true
+	}
+
 	/**
 	 * Make CSSNode iterable over its children.
 	 * Convenient, but generators are slow: use `for_each()` in performance-sensitive code.

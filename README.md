@@ -94,7 +94,7 @@ Everything is exported from the package root. Each part is also available from i
 
 ### `parse(source, options?)`
 
-Returns the root `StyleSheet` node. Nodes are iterable and expose `first_child`, `next_sibling`, `children`, `text`, `line`, `column`, `start`, `end` and `length`.
+Returns the root `StyleSheet` node. Nodes are iterable, have array-like `map`, `filter`, `reduce`, `some` and `every` over their children, and expose `first_child`, `next_sibling`, `children`, `text`, `line`, `column`, `start`, `end` and `length`.
 
 ```typescript
 const ast = parse('body { color: red; }')
