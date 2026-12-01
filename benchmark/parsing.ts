@@ -2,6 +2,7 @@
 // Benchmarks for the tokenizer, parsers and walkers (this package only).
 // Run with: pnpm run benchmark (uses --expose-gc for the memory table)
 import { Bench } from 'tinybench'
+// Import from dist (not src) on purpose: we benchmark the built output. Lint rule import/extensions is off for benchmark/ (see .oxlintrc.json).
 import {
 	parse,
 	parse_selector,
