@@ -37,11 +37,8 @@ export class ANplusBParser {
 		this.expr_end = end
 		this.lexer.seek(start, line)
 
-		let b: string | null = null
 		let a_start = start
 		let a_end = start
-		let b_start = start
-		let b_end = start
 		const node_start = start
 
 		// Skip leading whitespace
@@ -80,29 +77,20 @@ export class ANplusBParser {
 						// -n-5 pattern
 						a_start = this.lexer.token_start
 						a_end = this.lexer.token_start + 2
-						b = this.source.substring(this.lexer.token_start + 2, this.lexer.token_end)
-						b_start = this.lexer.token_start + 2
-						b_end = this.lexer.token_end
-						return this.create_anplusb_node(node_start, a_start, a_end, b_start, b_end)
+						return this.create_anplusb_node(
+							node_start,
+							a_start,
+							a_end,
+							this.lexer.token_start + 2,
+							this.lexer.token_end,
+						)
 					}
 				}
 
 				a_start = this.lexer.token_start
 				a_end = this.lexer.token_start + 2
 
-				// Check for separate b part after whitespace
-				b = this.parse_b_part()
-				if (b !== null) {
-					b_start = this.lexer.token_start
-					b_end = this.lexer.token_end
-				}
-				return this.create_anplusb_node(
-					node_start,
-					a_start,
-					a_end,
-					b === null ? 0 : b_start,
-					b === null ? 0 : b_end,
-				)
+				return this.finish_with_b_part(node_start, a_start, a_end)
 			}
 
 			// n, n+3, n-5
@@ -115,29 +103,20 @@ export class ANplusBParser {
 						// a = 'n'
 						a_start = this.lexer.token_start
 						a_end = this.lexer.token_start + 1
-						b = this.source.substring(this.lexer.token_start + 1, this.lexer.token_end)
-						b_start = this.lexer.token_start + 1
-						b_end = this.lexer.token_end
-						return this.create_anplusb_node(node_start, a_start, a_end, b_start, b_end)
+						return this.create_anplusb_node(
+							node_start,
+							a_start,
+							a_end,
+							this.lexer.token_start + 1,
+							this.lexer.token_end,
+						)
 					}
 				}
 
 				a_start = this.lexer.token_start
 				a_end = this.lexer.token_start + 1
 
-				// Check for separate b part
-				b = this.parse_b_part()
-				if (b !== null) {
-					b_start = this.lexer.token_start
-					b_end = this.lexer.token_end
-				}
-				return this.create_anplusb_node(
-					node_start,
-					a_start,
-					a_end,
-					b === null ? 0 : b_start,
-					b === null ? 0 : b_end,
-				)
+				return this.finish_with_b_part(node_start, a_start, a_end)
 			}
 
 			// Not a valid An+B pattern
@@ -166,26 +145,17 @@ export class ANplusBParser {
 						const second_char = this.source.charCodeAt(this.lexer.token_start + 1)
 						if (second_char === CHAR_MINUS_HYPHEN) {
 							// +n-5 pattern
-							b = this.source.substring(this.lexer.token_start + 1, this.lexer.token_end)
-							b_start = this.lexer.token_start + 1
-							b_end = this.lexer.token_end
-							return this.create_anplusb_node(node_start, a_start, a_end, b_start, b_end)
+							return this.create_anplusb_node(
+								node_start,
+								a_start,
+								a_end,
+								this.lexer.token_start + 1,
+								this.lexer.token_end,
+							)
 						}
 					}
 
-					// Check for separate b part
-					b = this.parse_b_part()
-					if (b !== null) {
-						b_start = this.lexer.token_start
-						b_end = this.lexer.token_end
-					}
-					return this.create_anplusb_node(
-						node_start,
-						a_start,
-						a_end,
-						b === null ? 0 : b_start,
-						b === null ? 0 : b_end,
-					)
+					return this.finish_with_b_part(node_start, a_start, a_end)
 				}
 			}
 
@@ -207,83 +177,74 @@ export class ANplusBParser {
 
 					// n-5 or n+5 pattern in dimension
 					if (remainder.charCodeAt(0) === CHAR_MINUS_HYPHEN /* - */) {
-						b = remainder
-						b_start = this.lexer.token_start + n_index + 1
-						b_end = this.lexer.token_end
-						return this.create_anplusb_node(node_start, a_start, a_end, b_start, b_end)
+						return this.create_anplusb_node(
+							node_start,
+							a_start,
+							a_end,
+							this.lexer.token_start + n_index + 1,
+							this.lexer.token_end,
+						)
 					}
 				}
 
-				// Check for separate b part after dimension
-				b = this.parse_b_part()
-				if (b !== null) {
-					b_start = this.lexer.token_start
-					b_end = this.lexer.token_end
-				}
-				return this.create_anplusb_node(node_start, a_start, a_end, b_start, b_end)
+				return this.finish_with_b_part(node_start, a_start, a_end)
 			}
 		}
 
 		// Handle simple integer (b only, no 'a')
 		if (this.lexer.token_type === TOKEN_NUMBER) {
-			const num_text = this.source.substring(this.lexer.token_start, this.lexer.token_end)
-			b = num_text
-			b_start = this.lexer.token_start
-			b_end = this.lexer.token_end
-			return this.create_anplusb_node(node_start, 0, 0, b_start, b_end)
+			return this.create_anplusb_node(
+				node_start,
+				0,
+				0,
+				this.lexer.token_start,
+				this.lexer.token_end,
+			)
 		}
 
 		return null
 	}
 
-	// Parse the b part after 'n'
-	// Handles: +5, -3, whitespace variations
-	private parse_b_part(): string | null {
+	// Parse the optional b part after 'n' (+5, -3, whitespace variations), then create the node.
+	private finish_with_b_part(node_start: number, a_start: number, a_end: number): number {
+		const has_b = this.parse_b_part()
+		return this.create_anplusb_node(
+			node_start,
+			a_start,
+			a_end,
+			has_b ? this.lexer.token_start : 0,
+			has_b ? this.lexer.token_end : 0,
+		)
+	}
+
+	// True if a b part follows; its token range is then the lexer's current token
+	private parse_b_part(): boolean {
 		this.skip_whitespace()
 
 		if (this.lexer.pos >= this.expr_end) {
-			return null
+			return false
 		}
 
 		this.lexer.next_token(true)
 
-		// Check for + or - delim
+		// Check for + or - delim followed by a number
 		if (this.lexer.token_type === TOKEN_DELIM) {
 			const ch = this.source.charCodeAt(this.lexer.token_start)
 
 			if (ch === CHAR_PLUS || ch === CHAR_MINUS_HYPHEN) {
-				const sign = ch === CHAR_MINUS_HYPHEN ? '-' : ''
 				this.skip_whitespace()
-
 				this.lexer.next_token(true)
-
-				if ((this.lexer.token_type as TokenType) === TOKEN_NUMBER) {
-					let num_text = this.source.substring(this.lexer.token_start, this.lexer.token_end)
-					// Remove leading + if present
-					if (num_text.charCodeAt(0) === CHAR_PLUS) {
-						num_text = num_text.substring(1)
-					}
-					return sign === '-' ? sign + num_text : num_text
-				}
+				return (this.lexer.token_type as TokenType) === TOKEN_NUMBER
 			}
 		}
 
 		// Check for signed number
 		if (this.lexer.token_type === TOKEN_NUMBER) {
-			let num_text = this.source.substring(this.lexer.token_start, this.lexer.token_end)
-			const first_char = num_text.charCodeAt(0)
-
-			// If it starts with + or -, it's a signed number
-			if (first_char === CHAR_PLUS || first_char === CHAR_MINUS_HYPHEN) {
-				// Remove leading + if present
-				if (first_char === CHAR_PLUS) {
-					num_text = num_text.substring(1)
-				}
-				return num_text
-			}
+			const first_char = this.source.charCodeAt(this.lexer.token_start)
+			return first_char === CHAR_PLUS || first_char === CHAR_MINUS_HYPHEN
 		}
 
-		return null
+		return false
 	}
 
 	private skip_whitespace(): void {
@@ -307,14 +268,12 @@ export class ANplusBParser {
 
 		// Store 'a' coefficient in content fields if it exists (length > 0)
 		if (a_end > a_start) {
-			this.arena.set_content_start_delta(node, a_start - start)
-			this.arena.set_content_length(node, a_end - a_start)
+			this.arena.set_content(node, a_start - start, a_end - a_start)
 		}
 
 		// Store 'b' coefficient in value fields if it exists (length > 0)
 		if (b_end > b_start) {
-			this.arena.set_value_start_delta(node, b_start - start)
-			this.arena.set_value_length(node, b_end - b_start)
+			this.arena.set_value(node, b_start - start, b_end - b_start)
 		}
 
 		return node

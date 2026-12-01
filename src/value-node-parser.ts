@@ -289,8 +289,7 @@ export class ValueNodeParser {
 			this.lexer.token_line,
 			this.lexer.token_column,
 		)
-		this.arena.set_content_start_delta(node, 0)
-		this.arena.set_content_length(node, name_end - start)
+		this.arena.set_content(node, 0, name_end - start)
 
 		// Special handling for url() and src() functions with unquoted content:
 		// Don't parse contents to preserve URLs with dots, base64, inline SVGs, etc.
@@ -336,8 +335,7 @@ export class ValueNodeParser {
 				this.arena.set_length(node, func_end - start)
 
 				// Set value to the content between parentheses (accessible via node.value)
-				this.arena.set_value_start_delta(node, content_start - start)
-				this.arena.set_value_length(node, content_end - content_start)
+				this.arena.set_value(node, content_start - start, content_end - content_start)
 
 				return node
 			}
@@ -391,8 +389,7 @@ export class ValueNodeParser {
 		this.arena.set_length(node, func_end - start)
 
 		// Set value to the content between parentheses (accessible via node.value)
-		this.arena.set_value_start_delta(node, content_start - start)
-		this.arena.set_value_length(node, content_end - content_start)
+		this.arena.set_value(node, content_start - start, content_end - content_start)
 
 		// Link arguments as children
 		if (first_arg !== 0) {
@@ -557,12 +554,10 @@ export class ValueNodeParser {
 				branch_line,
 				branch_col,
 			)
-			this.arena.set_content_start_delta(branch_node, 0)
-			this.arena.set_content_length(branch_node, condition_end_pos - branch_start)
+			this.arena.set_content(branch_node, 0, condition_end_pos - branch_start)
 
 			if (value_start !== -1) {
-				this.arena.set_value_start_delta(branch_node, value_start - branch_start)
-				this.arena.set_value_length(branch_node, value_last_end - value_start)
+				this.arena.set_value(branch_node, value_start - branch_start, value_last_end - value_start)
 			}
 
 			const branch_children: number[] = [condition_node]
@@ -574,8 +569,7 @@ export class ValueNodeParser {
 		}
 
 		this.arena.set_length(node, func_end - start)
-		this.arena.set_value_start_delta(node, content_start - start)
-		this.arena.set_value_length(node, content_end - content_start)
+		this.arena.set_value(node, content_start - start, content_end - content_start)
 		this.arena.append_children(node, branches)
 
 		return node
@@ -741,10 +735,8 @@ export class ValueNodeParser {
 			func_line,
 			func_col,
 		)
-		this.arena.set_content_start_delta(func_node, 0)
-		this.arena.set_content_length(func_node, func_name_end - func_start)
-		this.arena.set_value_start_delta(func_node, content_start - func_start)
-		this.arena.set_value_length(func_node, content_end - content_start)
+		this.arena.set_content(func_node, 0, func_name_end - func_start)
+		this.arena.set_value(func_node, content_start - func_start, content_end - content_start)
 
 		// Parse content based on function name
 		let child_nodes: number[] = []

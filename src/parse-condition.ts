@@ -227,8 +227,7 @@ export class ConditionParser {
 		const decl_start = prop_trimmed[0]
 		const decl_end = val_trimmed ? val_trimmed[1] : colon_pos + 1
 		const decl = this.create_node(DECLARATION, decl_start, decl_end)
-		this.arena.set_content_start_delta(decl, 0) // property starts at node start
-		this.arena.set_content_length(decl, prop_trimmed[1] - prop_trimmed[0])
+		this.arena.set_content(decl, 0, prop_trimmed[1] - prop_trimmed[0])
 
 		if (val_trimmed) {
 			const value_first = this.parse_feature_value(val_trimmed[0], val_trimmed[1])
@@ -256,8 +255,11 @@ export class ConditionParser {
 
 		const supports_decl = this.create_node(SUPPORTS_DECLARATION, content_start, content_end)
 		// Mirror the property name onto the wrapper so .property doesn't need the inner Declaration
-		this.arena.set_content_start_delta(supports_decl, prop_trimmed[0] - content_start)
-		this.arena.set_content_length(supports_decl, prop_trimmed[1] - prop_trimmed[0])
+		this.arena.set_content(
+			supports_decl,
+			prop_trimmed[0] - content_start,
+			prop_trimmed[1] - prop_trimmed[0],
+		)
 		this.arena.set_first_child(supports_decl, decl)
 		return supports_decl
 	}
@@ -349,8 +351,11 @@ export class ConditionParser {
 
 		// Store feature name in content fields
 		if (feature_name_start !== -1) {
-			this.arena.set_content_start_delta(range_node, feature_name_start - feature_start)
-			this.arena.set_content_length(range_node, feature_name_end - feature_name_start)
+			this.arena.set_content(
+				range_node,
+				feature_name_start - feature_start,
+				feature_name_end - feature_name_start,
+			)
 		}
 
 		if (first_child !== 0) {
@@ -422,15 +427,17 @@ export class ConditionParser {
 			// Boolean feature: (hover), (color)
 			const trimmed = trim_boundaries(this.source, content_start, content_end)
 			if (trimmed) {
-				this.arena.set_content_start_delta(feature, trimmed[0] - feature_start)
-				this.arena.set_content_length(feature, trimmed[1] - trimmed[0])
+				this.arena.set_content(feature, trimmed[0] - feature_start, trimmed[1] - trimmed[0])
 			}
 		} else {
 			// Standard feature: (name: value)
 			const name_trimmed = trim_boundaries(this.source, content_start, colon_pos)
 			if (name_trimmed) {
-				this.arena.set_content_start_delta(feature, name_trimmed[0] - feature_start)
-				this.arena.set_content_length(feature, name_trimmed[1] - name_trimmed[0])
+				this.arena.set_content(
+					feature,
+					name_trimmed[0] - feature_start,
+					name_trimmed[1] - name_trimmed[0],
+				)
 			}
 
 			// Parse value portion
@@ -496,11 +503,9 @@ export class ConditionParser {
 		// Create function node
 		const func_node = this.create_node(FUNCTION, func_start, func_end)
 		// Set content fields to function name
-		this.arena.set_content_start_delta(func_node, 0)
-		this.arena.set_content_length(func_node, func_name_end - func_name_start)
+		this.arena.set_content(func_node, 0, func_name_end - func_name_start)
 		// Set value fields to content inside parentheses
-		this.arena.set_value_start_delta(func_node, content_start - func_start)
-		this.arena.set_value_length(func_node, content_end - content_start)
+		this.arena.set_value(func_node, content_start - func_start, content_end - content_start)
 
 		// selector()'s argument is a <complex-selector> — parse it into a real SelectorList
 		if (str_equals_range(this.source, func_name_start, func_name_end, 'selector')) {
@@ -600,8 +605,7 @@ export class ConditionParser {
 
 					const trimmed = trim_boundaries(this.source, content_start, content_end)
 					if (trimmed) {
-						this.arena.set_value_start_delta(query, trimmed[0] - feature_start)
-						this.arena.set_value_length(query, trimmed[1] - trimmed[0])
+						this.arena.set_value(query, trimmed[0] - feature_start, trimmed[1] - trimmed[0])
 
 						const decl_child = this.parse_supports_declaration_content(trimmed[0], trimmed[1])
 						if (decl_child === null) {

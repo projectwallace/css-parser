@@ -146,8 +146,7 @@ export class SelectorParser {
 					selector_line,
 					selector_column,
 				)
-				this.arena.set_content_start_delta(selector_wrapper, 0)
-				this.arena.set_content_length(selector_wrapper, this.lexer.pos - selector_start)
+				this.arena.set_content(selector_wrapper, 0, this.lexer.pos - selector_start)
 
 				// Set the complex selector chain as children
 				this.arena.set_first_child(selector_wrapper, complex_selector)
@@ -409,11 +408,9 @@ export class SelectorParser {
 		// FLAG: has namespace qualifier (even if empty like |E)
 		this.arena.set_flag(node, FLAG_HAS_NAMESPACE)
 		// Content = local element name (after |)
-		this.arena.set_content_start_delta(node, local_start - selector_start)
-		this.arena.set_content_length(node, local_end - local_start)
+		this.arena.set_content(node, local_start - selector_start, local_end - local_start)
 		// Value = namespace prefix (before |, empty string if |E form)
-		this.arena.set_value_start_delta(node, namespace_start - selector_start)
-		this.arena.set_value_length(node, namespace_prefix_length)
+		this.arena.set_value(node, namespace_start - selector_start, namespace_prefix_length)
 		return node
 	}
 
@@ -626,8 +623,11 @@ export class SelectorParser {
 
 		// Store attribute name in content fields
 		if (name_end > name_start) {
-			this.arena.set_content_start_delta(node, name_start - this.arena.get_start_offset(node))
-			this.arena.set_content_length(node, name_end - name_start)
+			this.arena.set_content(
+				node,
+				name_start - this.arena.get_start_offset(node),
+				name_end - name_start,
+			)
 		}
 
 		// Skip whitespace and comments after name
@@ -710,8 +710,11 @@ export class SelectorParser {
 
 		// Store value in value fields
 		if (value_end > value_start) {
-			this.arena.set_value_start_delta(node, value_start - this.arena.get_start_offset(node))
-			this.arena.set_value_length(node, value_end - value_start)
+			this.arena.set_value(
+				node,
+				value_start - this.arena.get_start_offset(node),
+				value_end - value_start,
+			)
 		}
 	}
 
@@ -751,8 +754,11 @@ export class SelectorParser {
 			)
 
 			// Content is the pseudo name (without colons)
-			this.arena.set_content_start_delta(node, this.lexer.token_start - start)
-			this.arena.set_content_length(node, this.lexer.token_end - this.lexer.token_start)
+			this.arena.set_content(
+				node,
+				this.lexer.token_start - start,
+				this.lexer.token_end - this.lexer.token_start,
+			)
 			return node
 		} else if (token_type === TOKEN_FUNCTION) {
 			// Pseudo-class function like :nth-child()
@@ -809,8 +815,7 @@ export class SelectorParser {
 			end,
 		)
 		// Content is the function name (without colons and parentheses)
-		this.arena.set_content_start_delta(node, func_name_start - start)
-		this.arena.set_content_length(node, func_name_end - func_name_start)
+		this.arena.set_content(node, func_name_start - start, func_name_end - func_name_start)
 
 		// Set FLAG_HAS_PARENS to indicate this is a function syntax (even if empty)
 		// This allows formatters to distinguish :lang() from :hover
@@ -1131,8 +1136,7 @@ export class SelectorParser {
 		column: number = this.lexer.token_column,
 	): number {
 		const node = this.arena.create_node(type, start, end - start, line, column)
-		this.arena.set_content_start_delta(node, 0)
-		this.arena.set_content_length(node, end - start)
+		this.arena.set_content(node, 0, end - start)
 		return node
 	}
 

@@ -440,8 +440,7 @@ export class Parser {
 		)
 
 		// Store at-rule name in contentStart/contentLength
-		this.arena.set_content_start_delta(at_rule, name_start - at_rule_start)
-		this.arena.set_content_length(at_rule, name_length)
+		this.arena.set_content(at_rule, name_start - at_rule_start, name_length)
 
 		// Track prelude start and end
 		const prelude_start = this.lexer.token_start

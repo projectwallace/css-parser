@@ -169,8 +169,7 @@ export class DeclarationParser {
 		)
 
 		// Store property name position (delta = 0 since content starts at same offset as node)
-		this.arena.set_content_start_delta(declaration, 0)
-		this.arena.set_content_length(declaration, prop_end - prop_start)
+		this.arena.set_content(declaration, 0, prop_end - prop_start)
 
 		// Value start (after colon/whitespace) - lexer is positioned at the first, untokenized char.
 		const value_start = lexer.pos
@@ -269,8 +268,7 @@ export class DeclarationParser {
 		const trimmed_end = skip_whitespace_and_comments_backward(this.source, value_end, trimmed_start)
 		if (trimmed_start < trimmed_end) {
 			// Store raw value string offsets (for fast string access)
-			this.arena.set_value_start_delta(declaration, trimmed_start - prop_start)
-			this.arena.set_value_length(declaration, trimmed_end - trimmed_start)
+			this.arena.set_value(declaration, trimmed_start - prop_start, trimmed_end - trimmed_start)
 
 			// Parse value into structured nodes (only if enabled)
 			if (this.value_parser) {
@@ -297,8 +295,7 @@ export class DeclarationParser {
 			}
 		} else {
 			// Empty value - set zero-length value field so node.value returns "" instead of null
-			this.arena.set_value_start_delta(declaration, value_start - prop_start)
-			this.arena.set_value_length(declaration, 0)
+			this.arena.set_value(declaration, value_start - prop_start, 0)
 
 			// Create empty VALUE node for consistency
 			if (this.value_parser) {

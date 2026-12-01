@@ -441,8 +441,7 @@ export class AtRulePreludeParser {
 
 				// Layer name (possibly dotted)
 				const layer = this.create_node(LAYER_NAME, name_start, name_end)
-				this.arena.set_content_start_delta(layer, 0)
-				this.arena.set_content_length(layer, name_end - name_start)
+				this.arena.set_content(layer, 0, name_end - name_start)
 				nodes.push(layer)
 			} else if (token_type === TOKEN_COMMA) {
 				// Skip comma separator
@@ -720,8 +719,7 @@ export class AtRulePreludeParser {
 				// Bare `layer` keyword: an unnamed layer
 				if (this.lexer.token_type === TOKEN_IDENT) {
 					const layer_node = this.create_node(LAYER_NAME, layer_start, this.lexer.token_end)
-					this.arena.set_content_start_delta(layer_node, 0)
-					this.arena.set_content_length(layer_node, 0)
+					this.arena.set_content(layer_node, 0, 0)
 					return layer_node
 				}
 
@@ -733,13 +731,11 @@ export class AtRulePreludeParser {
 				const layer_end = matched ? this.paren_close_end : this.lexer.pos
 
 				const func_node = this.create_node(FUNCTION, layer_start, layer_end)
-				this.arena.set_content_start_delta(func_node, 0)
-				this.arena.set_content_length(func_node, name_end - layer_start)
+				this.arena.set_content(func_node, 0, name_end - layer_start)
 
 				const trimmed = matched ? trim_boundaries(this.source, content_start, content_end) : null
 				if (trimmed) {
-					this.arena.set_value_start_delta(func_node, trimmed[0] - layer_start)
-					this.arena.set_value_length(func_node, trimmed[1] - trimmed[0])
+					this.arena.set_value(func_node, trimmed[0] - layer_start, trimmed[1] - trimmed[0])
 
 					// Read the names exactly like an `@layer` prelude does
 					const after_close = this.lexer.save_position()
@@ -793,16 +789,14 @@ export class AtRulePreludeParser {
 				const supports_end = this.paren_close_end
 
 				const func_node = this.create_node(FUNCTION, supports_start, supports_end)
-				this.arena.set_content_start_delta(func_node, 0)
-				this.arena.set_content_length(func_node, name_end - supports_start)
+				this.arena.set_content(func_node, 0, name_end - supports_start)
 
 				const trimmed = trim_boundaries(this.source, content_start, content_end)
 				if (trimmed) {
 					const condition_start = trimmed[0]
 					const condition_end = trimmed[1]
 					const condition_length = condition_end - condition_start
-					this.arena.set_value_start_delta(func_node, condition_start - supports_start)
-					this.arena.set_value_length(func_node, condition_length)
+					this.arena.set_value(func_node, condition_start - supports_start, condition_length)
 
 					const decl_child = this.condition_parser.parse_supports_declaration_content(
 						condition_start,
@@ -818,8 +812,7 @@ export class AtRulePreludeParser {
 						this.arena.append_children(func_node, children)
 					} else {
 						const query = this.create_node(SUPPORTS_QUERY, condition_start, condition_end)
-						this.arena.set_value_start_delta(query, 0)
-						this.arena.set_value_length(query, condition_length)
+						this.arena.set_value(query, 0, condition_length)
 						this.arena.set_first_child(query, decl_child)
 						this.arena.set_first_child(func_node, query)
 					}
@@ -917,8 +910,7 @@ export class AtRulePreludeParser {
 				const scope_node = this.create_node(PRELUDE_SELECTORLIST, paren_start, paren_end)
 				const trimmed = trim_boundaries(this.source, content_start, content_end)
 				if (trimmed) {
-					this.arena.set_value_start_delta(scope_node, trimmed[0] - paren_start)
-					this.arena.set_value_length(scope_node, trimmed[1] - trimmed[0])
+					this.arena.set_value(scope_node, trimmed[0] - paren_start, trimmed[1] - trimmed[0])
 
 					// <scope-start>/<scope-end> are plain <selector-list>s; unlike :has(), no leading combinator
 					let line = content_line
