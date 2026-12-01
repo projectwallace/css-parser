@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'vitest'
-import { parse_dimension } from './parse-dimension'
+import { parse_dimension } from './parse-dimension.ts'
 
 describe('unit casing matrix', () => {
 	test.each([

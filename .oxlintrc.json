@@ -19,7 +19,8 @@
 		{
 			"files": ["benchmark/**/*.ts"],
 			"rules": {
-				"no-console": "off"
+				"no-console": "off",
+				"import/extensions": "off"
 			}
 		}
 	]

@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest'
-import { parse } from './parse'
-import { parse_value } from './parse-value'
+import { parse } from './parse.ts'
+import { parse_value } from './parse-value.ts'
 import {
 	IDENTIFIER,
 	NUMBER,
@@ -21,7 +21,7 @@ import {
 	FEATURE_RANGE,
 	SUPPORTS_QUERY,
 	PRELUDE_OPERATOR,
-} from './arena'
+} from './arena.ts'
 import type {
 	Atrule,
 	Block,
@@ -41,11 +41,11 @@ import type {
 	SupportsQuery,
 	Url,
 	Value,
-} from './node-types'
+} from './node-types.ts'
 
 describe('Value Node Types', () => {
 	// Helper to get first value node from a declaration
-	const getValue = (css: string) => {
+	function getValue(css: string) {
 		const root = parse(css)
 		const rule = root.first_child
 		const decl = rule?.first_child?.next_sibling?.first_child // selector → block → declaration
@@ -1061,11 +1061,11 @@ describe('Value Node Types', () => {
 			column: number
 			children: TreeNode[]
 		}
-		const ser = (node: TreeNode): string => {
+		function ser(node: TreeNode): string {
 			const kids = node.children.map(ser).join(' ')
 			return `${names[node.type] ?? node.type}:${JSON.stringify(node.text)}@${node.line}:${node.column}${kids ? `[${kids}]` : ''}`
 		}
-		const valueOf = (css: string) => {
+		function valueOf(css: string) {
 			const decl = parse(css).first_child?.first_child?.next_sibling?.first_child
 			return decl!.first_child as unknown as TreeNode
 		}
@@ -1213,7 +1213,7 @@ describe('Value Node Types', () => {
 	})
 
 	describe('Case-insensitive function names', () => {
-		const getValue = (css: string) => {
+		function getValue(css: string) {
 			const root = parse(css)
 			const rule = root.first_child
 			const decl = rule?.first_child?.next_sibling?.first_child
@@ -1271,13 +1271,14 @@ describe('Value Node Types', () => {
 	})
 
 	describe('FUNCTION if()', () => {
-		const getFunc = (css: string) => {
+		function getFunc(css: string) {
 			const root = parse(css)
 			const decl = root.first_child?.first_child?.next_sibling?.first_child
 			return (decl!.first_child! as Value).children[0] as Function | undefined
 		}
-		const getBranch = (func: Function | undefined, index: number) =>
-			func?.children[index] as IfBranch | undefined
+		function getBranch(func: Function | undefined, index: number) {
+			return func?.children[index] as IfBranch | undefined
+		}
 
 		// ── Basic structure ──────────────────────────────────────────────────
 
@@ -1423,7 +1424,7 @@ describe('Value Node Types', () => {
 		})
 
 		test('media() compound condition parses like an @media prelude', () => {
-			const shape = (css: string): any[] => {
+			function shape(css: string): any[] {
 				const func = getFunc(`div { color: if(media(${css}): blue) }`)
 				const media_fn = getBranch(func, 0)?.first_child as Function
 				return media_fn.children.map((query) => [
@@ -1477,9 +1478,12 @@ describe('Value Node Types', () => {
 		})
 
 		describe('media() compound conditions (more cases)', () => {
-			const media_fn = (css: string, branch = 0) =>
-				getBranch(getFunc(`div { color: if(${css}) }`), branch)?.first_child as Function
-			const kids = (node: any): string[][] => node.children.map((c: any) => [c.type_name, c.text])
+			function media_fn(css: string, branch = 0) {
+				return getBranch(getFunc(`div { color: if(${css}) }`), branch)?.first_child as Function
+			}
+			function kids(node: any): string[][] {
+				return node.children.map((c: any) => [c.type_name, c.text])
+			}
 
 			test('keywords are case-insensitive', () => {
 				const not_query = media_fn('media(NOT (hover)): 1')
@@ -1572,7 +1576,9 @@ describe('Value Node Types', () => {
 				const func = decl_x.value!.first_child as Function
 				const branch = getBranch(func, 0)!
 				const else_branch = getBranch(func, 1)!
-				const at = (n: any) => [n.line, n.column]
+				function at(n: any) {
+					return [n.line, n.column]
+				}
 				expect(at(decl_x)).toEqual([2, 3])
 				expect(at(func)).toEqual([2, 6])
 				expect(at(branch)).toEqual([2, 9])
@@ -1921,7 +1927,7 @@ describe('Value Node Types', () => {
 		test('declaration following if() is parsed correctly', () => {
 			const root = parse('div { color: if(style(--x: 1): red; else: blue); font-size: 1em }')
 			const block = root.first_child?.first_child?.next_sibling
-			const children = (block as import('./node-types').Block | null | undefined)?.children
+			const children = (block as import('./node-types.ts').Block | null | undefined)?.children
 			expect(children).toHaveLength(2)
 			expect(children?.[0].type).toBe(DECLARATION)
 			expect(children?.[1].type).toBe(DECLARATION)

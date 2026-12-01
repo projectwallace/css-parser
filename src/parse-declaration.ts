@@ -1,7 +1,7 @@
 // Declaration Parser - Parses CSS declarations into structured AST nodes
-import { Lexer, type LexerPosition } from './tokenize'
-import { CSSDataArena, DECLARATION, RAW, FLAG_IMPORTANT, FLAG_BROWSERHACK } from './arena'
-import { ValueParser } from './parse-value'
+import { Lexer, type LexerPosition } from './tokenize.ts'
+import { CSSDataArena, DECLARATION, RAW, FLAG_IMPORTANT, FLAG_BROWSERHACK } from './arena.ts'
+import { ValueParser } from './parse-value.ts'
 import {
 	is_vendor_prefixed,
 	CHAR_LEFT_BRACE,
@@ -10,7 +10,7 @@ import {
 	CHAR_LEFT_PAREN,
 	CHAR_RIGHT_PAREN,
 	CHAR_EXCLAMATION,
-} from './string-utils'
+} from './string-utils.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_COLON,
@@ -24,13 +24,13 @@ import {
 	TOKEN_HASH,
 	TOKEN_AT_KEYWORD,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
 	skip_whitespace_and_comments_forward,
 	skip_whitespace_and_comments_backward,
-} from './parse-utils'
-import { CSSNode } from './css-node'
-import type { Declaration } from './node-types'
+} from './parse-utils.ts'
+import { CSSNode } from './css-node.ts'
+import type { Declaration } from './node-types.ts'
 
 /** @internal */
 export class DeclarationParser {
@@ -68,7 +68,6 @@ export class DeclarationParser {
 
 		// Check for browser hack prefix (single delimiter/special character before identifier)
 		let has_browser_hack = false
-		let has_delimiter_prefix = false
 		let browser_hack_start = 0
 		let browser_hack_line = 1
 		let browser_hack_column = 1
@@ -120,7 +119,6 @@ export class DeclarationParser {
 
 			if ((lexer.token_type as TokenType) === TOKEN_IDENT) {
 				has_browser_hack = true
-				has_delimiter_prefix = true
 				initial_saved = delim_saved
 			} else {
 				lexer.restore_position(delim_saved)

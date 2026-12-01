@@ -1,5 +1,5 @@
 // CSSNode - Ergonomic wrapper over arena node indices
-import type { CSSDataArena } from './arena'
+import type { CSSDataArena } from './arena.ts'
 import {
 	RAW,
 	STYLESHEET,
@@ -54,7 +54,7 @@ import {
 	FLAG_HAS_PARENS,
 	FLAG_BROWSERHACK,
 	FLAG_HAS_NAMESPACE,
-} from './arena'
+} from './arena.ts'
 
 import {
 	CHAR_MINUS_HYPHEN,
@@ -69,9 +69,9 @@ import {
 	is_vendor_prefixed,
 	str_starts_with,
 	str_equals,
-} from './string-utils'
-import { dimension_number_end } from './parse-dimension'
-import type { AnyNode } from './node-types'
+} from './string-utils.ts'
+import { dimension_number_end } from './parse-dimension.ts'
+import type { AnyNode } from './node-types.ts'
 
 // CSSTree-compatible node type names
 export type TypeName =
@@ -317,7 +317,9 @@ export class CSSNode {
 	private get_content(): string {
 		const start = this.arena.get_content_start(this.index)
 		const length = this.arena.get_content_length(this.index)
-		if (length === 0) return ''
+		if (length === 0) {
+			return ''
+		}
 		return this.source.substring(start, start + length)
 	}
 
@@ -436,19 +438,29 @@ export class CSSNode {
 
 	// Get the "content" text (at-rule name for at-rules, layer name for import layers)
 	get name(): string | null | undefined {
-		if (!nodes_with_name.has(this.type)) return
+		if (!nodes_with_name.has(this.type)) {
+			return
+		}
 		const { type } = this
-		if (type === UNIVERSAL_SELECTOR) return null
+		if (type === UNIVERSAL_SELECTOR) {
+			return null
+		}
 		const content = this.get_content()
-		if (type === LANG_SELECTOR && content === '') return null
+		if (type === LANG_SELECTOR && content === '') {
+			return null
+		}
 		return content
 	}
 
 	// Namespace prefix for type/universal selectors: null (none), '' (`|div`), 'ns' (`ns|div`), or '*' (`*|div`).
 	get namespace(): string | null | undefined {
 		const { type } = this
-		if (type !== TYPE_SELECTOR && type !== UNIVERSAL_SELECTOR) return undefined
-		if (!this.arena.has_flag(this.index, FLAG_HAS_NAMESPACE)) return null
+		if (type !== TYPE_SELECTOR && type !== UNIVERSAL_SELECTOR) {
+			return undefined
+		}
+		if (!this.arena.has_flag(this.index, FLAG_HAS_NAMESPACE)) {
+			return null
+		}
 		const start = this.arena.get_value_start(this.index)
 		const length = this.arena.get_value_length(this.index)
 		return this.source.substring(start, start + length)
@@ -457,7 +469,9 @@ export class CSSNode {
 	// Alias for `name` on declarations ("color" in "color: blue"), more semantic than `name` there.
 	get property(): string | undefined {
 		const { type } = this
-		if (type !== DECLARATION && type !== MEDIA_FEATURE && type !== SUPPORTS_DECLARATION) return
+		if (type !== DECLARATION && type !== MEDIA_FEATURE && type !== SUPPORTS_DECLARATION) {
+			return
+		}
 		return this.get_content()
 	}
 
@@ -466,9 +480,13 @@ export class CSSNode {
 	get value(): CSSNode | string | number | null | undefined {
 		const { type, text, first_child } = this
 
-		if (type === AT_RULE) return undefined
+		if (type === AT_RULE) {
+			return undefined
+		}
 
-		if (type === MEDIA_TYPE) return text
+		if (type === MEDIA_TYPE) {
+			return text
+		}
 
 		// For DECLARATION nodes with parsed values, return the VALUE node
 		// For DECLARATION nodes without parsed values, fall through to get raw text
@@ -529,7 +547,9 @@ export class CSSNode {
 		}
 
 		// Prelude operators (and, or, not, only, to) don't store content in the arena; their text is the value
-		if (type === PRELUDE_OPERATOR) return text
+		if (type === PRELUDE_OPERATOR) {
+			return text
+		}
 
 		// Only these types store a value in the arena value_start/value_length field.
 		// Every other node type has no value concept and must return undefined.
@@ -545,7 +565,9 @@ export class CSSNode {
 
 		const start = this.arena.get_value_start(this.index)
 		const length = this.arena.get_value_length(this.index)
-		if (length === 0) return null
+		if (length === 0) {
+			return null
+		}
 		return this.source.substring(start, start + length)
 	}
 
@@ -567,7 +589,9 @@ export class CSSNode {
 
 	// Attribute selector operator (=, ~=, |=, ^=, $=, *=), or null for the bare `[attr]` form.
 	get attr_operator(): string | null | undefined {
-		if (this.type !== ATTRIBUTE_SELECTOR) return undefined
+		if (this.type !== ATTRIBUTE_SELECTOR) {
+			return undefined
+		}
 
 		const content_start = this.arena.get_content_start(this.index)
 		const content_end = content_start + this.arena.get_content_length(this.index)
@@ -576,28 +600,48 @@ export class CSSNode {
 
 		// Skip whitespace after attribute name
 		let pos = content_end
-		while (pos < node_end && is_whitespace(this.source.charCodeAt(pos))) pos++
+		while (pos < node_end && is_whitespace(this.source.charCodeAt(pos))) {
+			pos++
+		}
 
-		if (pos >= node_end) return null
+		if (pos >= node_end) {
+			return null
+		}
 
 		const ch1 = this.source.charCodeAt(pos)
 		const ch2 = pos + 1 < node_end ? this.source.charCodeAt(pos + 1) : 0
 
-		if (ch1 === CHAR_EQUALS) return this.source.at(pos)!
-		if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) return this.source.substring(pos, pos + 2)
-		if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) return this.source.substring(pos, pos + 2)
-		if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) return this.source.substring(pos, pos + 2)
-		if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) return this.source.substring(pos, pos + 2)
-		if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) return this.source.substring(pos, pos + 2)
+		if (ch1 === CHAR_EQUALS) {
+			return this.source.at(pos)!
+		}
+		if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) {
+			return this.source.substring(pos, pos + 2)
+		}
+		if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) {
+			return this.source.substring(pos, pos + 2)
+		}
+		if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) {
+			return this.source.substring(pos, pos + 2)
+		}
+		if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) {
+			return this.source.substring(pos, pos + 2)
+		}
+		if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) {
+			return this.source.substring(pos, pos + 2)
+		}
 		return null
 	}
 
 	// Attribute selector flag: "i" (case-insensitive), "s" (case-sensitive), or null if absent.
 	get attr_flags(): string | null | undefined {
-		if (this.type !== ATTRIBUTE_SELECTOR) return undefined
+		if (this.type !== ATTRIBUTE_SELECTOR) {
+			return undefined
+		}
 
 		const value_len = this.arena.get_value_length(this.index)
-		if (value_len === 0) return null
+		if (value_len === 0) {
+			return null
+		}
 
 		const value_start = this.arena.get_value_start(this.index)
 		const value_end = value_start + value_len
@@ -606,9 +650,13 @@ export class CSSNode {
 
 		// Skip whitespace after value
 		let pos = value_end
-		while (pos < node_end && is_whitespace(this.source.charCodeAt(pos))) pos++
+		while (pos < node_end && is_whitespace(this.source.charCodeAt(pos))) {
+			pos++
+		}
 
-		if (pos >= node_end) return null
+		if (pos >= node_end) {
+			return null
+		}
 		const flag_ch = this.source.charCodeAt(pos)
 		if (flag_ch === 0x69 || flag_ch === 0x49 || flag_ch === 0x73 || flag_ch === 0x53) {
 			return this.source.at(pos)!
@@ -618,20 +666,26 @@ export class CSSNode {
 
 	// Get the unit for dimension nodes (e.g., "px" from "100px", "%" from "50%")
 	get unit(): string | undefined {
-		if (this.type !== DIMENSION) return undefined
+		if (this.type !== DIMENSION) {
+			return undefined
+		}
 		const text = this.text
 		return text.substring(dimension_number_end(text))
 	}
 
 	// Numerator for ratio values, e.g. the Number "16" in `aspect-ratio: 16/9`
 	get left(): CSSNode | undefined {
-		if (this.type !== RATIO) return undefined
+		if (this.type !== RATIO) {
+			return undefined
+		}
 		return this.first_child ?? undefined
 	}
 
 	// Denominator for ratio values, e.g. the Number "9" in `aspect-ratio: 16/9`
 	get right(): CSSNode | undefined {
-		if (this.type !== RATIO) return undefined
+		if (this.type !== RATIO) {
+			return undefined
+		}
 		return this.first_child?.next_sibling ?? undefined
 	}
 
@@ -645,19 +699,25 @@ export class CSSNode {
 
 	// True when this is the else branch of an if() function
 	get is_else(): boolean | undefined {
-		if (this.type !== IF_BRANCH) return undefined
+		if (this.type !== IF_BRANCH) {
+			return undefined
+		}
 		return str_equals('else', this.get_content())
 	}
 
 	// Check if this declaration has !important
 	get is_important(): boolean | undefined {
-		if (this.type !== DECLARATION) return undefined
+		if (this.type !== DECLARATION) {
+			return undefined
+		}
 		return this.arena.has_flag(this.index, FLAG_IMPORTANT)
 	}
 
 	// Check if this declaration has a browser hack prefix
 	get is_browserhack(): boolean | undefined {
-		if (this.type !== DECLARATION) return undefined
+		if (this.type !== DECLARATION) {
+			return undefined
+		}
 		return this.arena.has_flag(this.index, FLAG_BROWSERHACK)
 	}
 
@@ -713,7 +773,9 @@ export class CSSNode {
 	// Check if this style rule has declarations
 	get has_declarations(): boolean | undefined {
 		const { type } = this
-		if (type !== AT_RULE && type !== STYLE_RULE) return undefined
+		if (type !== AT_RULE && type !== STYLE_RULE) {
+			return undefined
+		}
 		return this.arena.has_flag(this.index, FLAG_HAS_DECLARATIONS)
 	}
 
@@ -723,7 +785,9 @@ export class CSSNode {
 		// For StyleRule: block is sibling after selector list
 		if (type === STYLE_RULE) {
 			const first = this.first_child
-			if (!first) return null
+			if (!first) {
+				return null
+			}
 			// Block is the sibling after selector list
 			const block_node = first.next_sibling
 			if (block_node?.type === BLOCK) {
@@ -751,7 +815,9 @@ export class CSSNode {
 	// Check if this block is empty (no declarations or rules, only comments allowed)
 	get is_empty(): boolean | undefined {
 		// Only valid on block nodes
-		if (this.type !== BLOCK) return undefined
+		if (this.type !== BLOCK) {
+			return undefined
+		}
 
 		// Empty if no children, or all children are comments
 		let child = this.first_child
@@ -795,14 +861,18 @@ export class CSSNode {
 	// Get first child node
 	get first_child(): CSSNode | null {
 		const child_index = this.arena.get_first_child(this.index)
-		if (child_index === 0) return null
+		if (child_index === 0) {
+			return null
+		}
 		return new CSSNode(this.arena, this.source, child_index)
 	}
 
 	// Get the parent node, or null for the root. The first call on a tree builds a lookup table (one pass over the arena).
 	get parent(): CSSNode | null {
 		const parent_index = this.arena.get_parent(this.index)
-		if (parent_index === 0) return null
+		if (parent_index === 0) {
+			return null
+		}
 		return new CSSNode(this.arena, this.source, parent_index)
 	}
 
@@ -813,14 +883,18 @@ export class CSSNode {
 		if (typeof match === 'number') {
 			// Climb the arena without creating wrappers; only the match is wrapped
 			while (index !== 0) {
-				if (arena.get_type(index) === match) return new CSSNode(arena, this.source, index)
+				if (arena.get_type(index) === match) {
+					return new CSSNode(arena, this.source, index)
+				}
 				index = arena.get_parent(index)
 			}
 			return null
 		}
 		while (index !== 0) {
 			const node = new CSSNode(arena, this.source, index)
-			if (match(node as unknown as AnyNode)) return node
+			if (match(node as unknown as AnyNode)) {
+				return node
+			}
 			index = arena.get_parent(index)
 		}
 		return null
@@ -829,7 +903,9 @@ export class CSSNode {
 	// Get next sibling node
 	get next_sibling(): CSSNode | null {
 		const sibling_index = this.arena.get_next_sibling(this.index)
-		if (sibling_index === 0) return null
+		if (sibling_index === 0) {
+			return null
+		}
 		return new CSSNode(this.arena, this.source, sibling_index)
 	}
 
@@ -883,7 +959,9 @@ export class CSSNode {
 	for_each(callback: (child: CSSNode) => void | boolean): void {
 		let child = this.first_child
 		while (child) {
-			if (callback(child) === false) return
+			if (callback(child) === false) {
+				return
+			}
 			child = child.next_sibling
 		}
 	}
@@ -906,7 +984,9 @@ export class CSSNode {
 		let i = 0
 		let child = this.first_child
 		while (child) {
-			if (predicate(child, i++)) result.push(child)
+			if (predicate(child, i++)) {
+				result.push(child)
+			}
 			child = child.next_sibling
 		}
 		return result
@@ -920,7 +1000,9 @@ export class CSSNode {
 		if (arguments.length >= 2) {
 			acc = initial as T
 		} else {
-			if (!child) throw new TypeError('Reduce of empty node with no initial value')
+			if (!child) {
+				throw new TypeError('Reduce of empty node with no initial value')
+			}
 			acc = child as unknown as T
 			child = child.next_sibling
 			i = 1
@@ -937,7 +1019,9 @@ export class CSSNode {
 		let i = 0
 		let child = this.first_child
 		while (child) {
-			if (predicate(child, i++)) return true
+			if (predicate(child, i++)) {
+				return true
+			}
 			child = child.next_sibling
 		}
 		return false
@@ -948,7 +1032,9 @@ export class CSSNode {
 		let i = 0
 		let child = this.first_child
 		while (child) {
-			if (!predicate(child, i++)) return false
+			if (!predicate(child, i++)) {
+				return false
+			}
 			child = child.next_sibling
 		}
 		return true
@@ -971,10 +1057,14 @@ export class CSSNode {
 	// Get the 'a' coefficient from An+B expression (e.g., "2n" from "2n+1", "odd" from "odd")
 	get nth_a(): string | null | undefined {
 		const { type, arena, index } = this
-		if (type !== NTH_SELECTOR && type !== NTH_OF_SELECTOR) return undefined
+		if (type !== NTH_SELECTOR && type !== NTH_OF_SELECTOR) {
+			return undefined
+		}
 
 		const len = arena.get_content_length(index)
-		if (len === 0) return null
+		if (len === 0) {
+			return null
+		}
 		const start = arena.get_content_start(index)
 		return this.source.substring(start, start + len)
 	}
@@ -982,10 +1072,14 @@ export class CSSNode {
 	// Get the 'b' coefficient from An+B expression (e.g., "+1" from "2n+1")
 	get nth_b(): string | null | undefined {
 		const { type, arena, index, source } = this
-		if (type !== NTH_SELECTOR && type !== NTH_OF_SELECTOR) return undefined
+		if (type !== NTH_SELECTOR && type !== NTH_OF_SELECTOR) {
+			return undefined
+		}
 
 		const len = arena.get_value_length(index)
-		if (len === 0) return null
+		if (len === 0) {
+			return null
+		}
 		const start = arena.get_value_start(index)
 		let value = source.substring(start, start + len)
 
@@ -1014,13 +1108,17 @@ export class CSSNode {
 
 	// Get the An+B formula node from :nth-child(2n+1 of .foo)
 	get nth(): CSSNode | undefined {
-		if (this.type !== NTH_OF_SELECTOR) return undefined
+		if (this.type !== NTH_OF_SELECTOR) {
+			return undefined
+		}
 		return this.first_child ?? undefined // First child is always NODE_SELECTOR_NTH
 	}
 
 	// Get the selector list from :nth-child(2n+1 of .foo)
 	get selector(): CSSNode | undefined {
-		if (this.type !== NTH_OF_SELECTOR) return undefined
+		if (this.type !== NTH_OF_SELECTOR) {
+			return undefined
+		}
 		const first = this.first_child
 		return first?.next_sibling ?? undefined // Second child is NODE_SELECTOR_LIST
 	}

@@ -13,8 +13,8 @@ import {
 	CHAR_NEWLINE,
 	CHAR_CARRIAGE_RETURN,
 	CHAR_FORM_FEED,
-} from './string-utils'
-import { trim_boundaries } from './parse-utils'
+} from './string-utils.ts'
+import { trim_boundaries } from './parse-utils.ts'
 
 describe('string-utils', () => {
 	describe('is_whitespace', () => {

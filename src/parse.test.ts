@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest'
-import { parse } from './parse'
+import { parse } from './parse.ts'
 import {
 	STYLESHEET,
 	STYLE_RULE,
@@ -15,7 +15,7 @@ import {
 	URL,
 	RAW,
 	AT_RULE_PRELUDE,
-} from './constants'
+} from './constants.ts'
 import type {
 	Rule,
 	Atrule,
@@ -28,7 +28,7 @@ import type {
 	PseudoElementSelector,
 	CSSNode,
 	Url,
-} from './node-types'
+} from './node-types.ts'
 
 describe('Core Nodes', () => {
 	describe('Locations', () => {

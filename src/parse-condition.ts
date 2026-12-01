@@ -5,10 +5,10 @@
 // independently-maintained implementations.
 //
 // Takes an already-constructed ValueNodeParser rather than importing and instantiating its
-// own (a plain `import { ValueNodeParser } from './value-node-parser'` here would be
+// own (a plain `import { ValueNodeParser } from './value-node-parser.ts'` here would be
 // circular, since value-node-parser.ts imports this file). The type-only import below is
 // erased at build time and creates no runtime dependency in either direction.
-import { Lexer } from './tokenize'
+import { Lexer } from './tokenize.ts'
 import {
 	CSSDataArena,
 	MEDIA_FEATURE,
@@ -22,7 +22,7 @@ import {
 	NUMBER,
 	OPERATOR,
 	RATIO,
-} from './arena'
+} from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_LEFT_PAREN,
@@ -30,9 +30,8 @@ import {
 	TOKEN_FUNCTION,
 	TOKEN_EOF,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
-	str_equals,
 	CHAR_COLON,
 	CHAR_LESS_THAN,
 	CHAR_GREATER_THAN,
@@ -40,14 +39,14 @@ import {
 	CHAR_FORWARD_SLASH,
 	str_equals_range,
 	is_and_or_not_range,
-} from './string-utils'
+} from './string-utils.ts'
 import {
 	trim_boundaries,
 	skip_whitespace_and_comments_forward,
 	find_colon_at_depth_zero,
-} from './parse-utils'
-import { SelectorParser } from './parse-selector'
-import type { ValueNodeParser } from './value-node-parser'
+} from './parse-utils.ts'
+import { SelectorParser } from './parse-selector.ts'
+import type { ValueNodeParser } from './value-node-parser.ts'
 
 export class ConditionParser {
 	private lexer: Lexer
@@ -170,18 +169,28 @@ export class ConditionParser {
 	// a single RATIO node, so features like `aspect-ratio: 1` and `aspect-ratio: 16/9` both
 	// expose one coherent value node instead of `.value` silently returning just the numerator.
 	private wrap_ratio_value(first_node: number): number {
-		if (this.arena.get_type(first_node) !== NUMBER) return first_node
+		if (this.arena.get_type(first_node) !== NUMBER) {
+			return first_node
+		}
 
 		const op_node = this.arena.get_next_sibling(first_node)
-		if (op_node === 0 || this.arena.get_type(op_node) !== OPERATOR) return first_node
-		if (this.arena.get_length(op_node) !== 1) return first_node
+		if (op_node === 0 || this.arena.get_type(op_node) !== OPERATOR) {
+			return first_node
+		}
+		if (this.arena.get_length(op_node) !== 1) {
+			return first_node
+		}
 		if (this.source.charCodeAt(this.arena.get_start_offset(op_node)) !== CHAR_FORWARD_SLASH) {
 			return first_node
 		}
 
 		const second_node = this.arena.get_next_sibling(op_node)
-		if (second_node === 0 || this.arena.get_type(second_node) !== NUMBER) return first_node
-		if (this.arena.get_next_sibling(second_node) !== 0) return first_node
+		if (second_node === 0 || this.arena.get_type(second_node) !== NUMBER) {
+			return first_node
+		}
+		if (this.arena.get_next_sibling(second_node) !== 0) {
+			return first_node
+		}
 
 		const start = this.arena.get_start_offset(first_node)
 		const end = this.arena.get_start_offset(second_node) + this.arena.get_length(second_node)
@@ -270,7 +279,9 @@ export class ConditionParser {
 
 		while (pos < content_end) {
 			pos = skip_whitespace_and_comments_forward(this.source, pos, content_end)
-			if (pos >= content_end) break
+			if (pos >= content_end) {
+				break
+			}
 
 			const ch = this.source.charCodeAt(pos)
 
@@ -372,7 +383,9 @@ export class ConditionParser {
 		let i = content_start
 		while (i < content_end) {
 			i = skip_whitespace_and_comments_forward(this.source, i, content_end)
-			if (i >= content_end) break
+			if (i >= content_end) {
+				break
+			}
 
 			const ch = this.source.charCodeAt(i)
 			if (ch === CHAR_LESS_THAN || ch === CHAR_GREATER_THAN || ch === CHAR_EQUALS) {
@@ -394,7 +407,9 @@ export class ConditionParser {
 		let j = content_start
 		while (j < content_end) {
 			j = skip_whitespace_and_comments_forward(this.source, j, content_end)
-			if (j >= content_end) break
+			if (j >= content_end) {
+				break
+			}
 
 			if (this.source.charCodeAt(j) === CHAR_COLON) {
 				colon_pos = j
@@ -452,7 +467,9 @@ export class ConditionParser {
 		const matched = this.scan_matching_paren()
 		const content_end = this.paren_content_end
 		const feature_end = this.paren_close_end
-		if (!matched) return null
+		if (!matched) {
+			return null
+		}
 
 		return this.parse_media_feature_content(feature_start, feature_end, content_start, content_end)
 	}
@@ -522,7 +539,9 @@ export class ConditionParser {
 	// `@import … supports(…)`. Returns null if no top-level ':' is found.
 	parse_supports_declaration_content(content_start: number, content_end: number): number | null {
 		const colon_pos = find_colon_at_depth_zero(this.source, content_start, content_end)
-		if (colon_pos === -1) return null
+		if (colon_pos === -1) {
+			return null
+		}
 		return this.create_supports_declaration(content_start, content_end, colon_pos)
 	}
 
@@ -558,7 +577,9 @@ export class ConditionParser {
 
 		while (this.lexer.pos < this.end) {
 			this.lexer.skip_whitespace_in_range(this.end)
-			if (this.lexer.pos >= this.end) break
+			if (this.lexer.pos >= this.end) {
+				break
+			}
 
 			this.next_token()
 

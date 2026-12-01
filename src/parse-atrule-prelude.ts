@@ -1,5 +1,5 @@
 // At-Rule Prelude Parser - Parses at-rule preludes into structured AST nodes
-import { Lexer } from './tokenize'
+import { Lexer } from './tokenize.ts'
 import {
 	CSSDataArena,
 	MEDIA_QUERY,
@@ -13,7 +13,7 @@ import {
 	URL,
 	FUNCTION,
 	STRING,
-} from './arena'
+} from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_LEFT_PAREN,
@@ -27,7 +27,7 @@ import {
 	TOKEN_DELIM,
 	TOKEN_COLON,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
 	str_equals_range,
 	is_and_or_not_range,
@@ -35,14 +35,14 @@ import {
 	CHAR_PERIOD,
 	CHAR_LESS_THAN,
 	CHAR_GREATER_THAN,
-} from './string-utils'
-import { trim_boundaries, skip_whitespace_and_comments_forward } from './parse-utils'
-import { CSSNode } from './css-node'
-import type { AnyNode } from './node-types'
-import { ValueNodeParser } from './value-node-parser'
-import { ValueParser } from './parse-value'
-import { ConditionParser } from './parse-condition'
-import { SelectorParser } from './parse-selector'
+} from './string-utils.ts'
+import { trim_boundaries, skip_whitespace_and_comments_forward } from './parse-utils.ts'
+import { CSSNode } from './css-node.ts'
+import type { AnyNode } from './node-types.ts'
+import { ValueNodeParser } from './value-node-parser.ts'
+import { ValueParser } from './parse-value.ts'
+import { ConditionParser } from './parse-condition.ts'
+import { SelectorParser } from './parse-selector.ts'
 
 export class AtRulePreludeParser {
 	private lexer: Lexer
@@ -134,7 +134,9 @@ export class AtRulePreludeParser {
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.prelude_end) break
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
 
 			const query = this.parse_single_media_query()
 			if (query !== null) {
@@ -205,7 +207,9 @@ export class AtRulePreludeParser {
 
 		// Skip whitespace
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return null
+		if (this.lexer.pos >= this.prelude_end) {
+			return null
+		}
 
 		// Parse components (media type, features, operators), chained as siblings without an
 		// intermediate array — most media queries have exactly one component (a single media
@@ -238,10 +242,14 @@ export class AtRulePreludeParser {
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.prelude_end) break
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
 
 			// Check for comma (end of this query)
-			if (this.peek_token_type() === TOKEN_COMMA) break
+			if (this.peek_token_type() === TOKEN_COMMA) {
+				break
+			}
 
 			this.next_token()
 
@@ -287,7 +295,9 @@ export class AtRulePreludeParser {
 			}
 		}
 
-		if (first_component === 0) return null
+		if (first_component === 0) {
+			return null
+		}
 
 		// Create media query node
 		const query_node = this.create_node(MEDIA_QUERY, query_start, this.lexer.pos)
@@ -309,7 +319,9 @@ export class AtRulePreludeParser {
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.prelude_end) break
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
 
 			this.next_token()
 
@@ -361,7 +373,9 @@ export class AtRulePreludeParser {
 			}
 		}
 
-		if (first_component === 0) return []
+		if (first_component === 0) {
+			return []
+		}
 
 		// Create container query node
 		const query_node = this.create_node(CONTAINER_QUERY, query_start, this.lexer.pos)
@@ -390,7 +404,9 @@ export class AtRulePreludeParser {
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.prelude_end) break
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
 
 			this.next_token()
 
@@ -445,13 +461,17 @@ export class AtRulePreludeParser {
 	// Parameters and return type remain in the raw prelude text (accessible via .value).
 	private parse_function_prelude(): number[] {
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		this.next_token()
 
 		// @function prelude starts with a <dashed-function> token like --name(
 		// which the CSS tokenizer produces as TOKEN_FUNCTION (includes the '(')
-		if (this.lexer.token_type !== TOKEN_FUNCTION) return []
+		if (this.lexer.token_type !== TOKEN_FUNCTION) {
+			return []
+		}
 
 		// Create an IDENTIFIER node for just the function name (without '(')
 		const name_start = this.lexer.token_start
@@ -560,11 +580,15 @@ export class AtRulePreludeParser {
 	// Parse single identifier: keyframe name, property name
 	private parse_identifier(): number[] {
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		this.next_token()
 
-		if (this.lexer.token_type !== TOKEN_IDENT) return []
+		if (this.lexer.token_type !== TOKEN_IDENT) {
+			return []
+		}
 
 		// Create identifier node
 		const ident = this.create_node(IDENTIFIER, this.lexer.token_start, this.lexer.token_end)
@@ -575,11 +599,15 @@ export class AtRulePreludeParser {
 	// Parse @charset prelude: "UTF-8"
 	private parse_charset_prelude(): number[] {
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		this.next_token()
 
-		if (this.lexer.token_type !== TOKEN_STRING) return []
+		if (this.lexer.token_type !== TOKEN_STRING) {
+			return []
+		}
 
 		// Create string node
 		const str = this.create_node(STRING, this.lexer.token_start, this.lexer.token_end)
@@ -594,7 +622,9 @@ export class AtRulePreludeParser {
 
 		// 1. Parse URL (required) - url("...") or "..."
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		const url_node = this.parse_import_url()
 		if (url_node === null) {
@@ -605,7 +635,9 @@ export class AtRulePreludeParser {
 
 		// 2. Parse optional layer
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return nodes
+		if (this.lexer.pos >= this.prelude_end) {
+			return nodes
+		}
 
 		const layer_node = this.parse_import_layer()
 		if (layer_node !== null) {
@@ -614,7 +646,9 @@ export class AtRulePreludeParser {
 
 		// 3. Parse optional supports()
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return nodes
+		if (this.lexer.pos >= this.prelude_end) {
+			return nodes
+		}
 
 		const supports_node = this.parse_import_supports()
 		if (supports_node !== null) {
@@ -623,7 +657,9 @@ export class AtRulePreludeParser {
 
 		// 4. Parse optional media query list (remaining tokens)
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return nodes
+		if (this.lexer.pos >= this.prelude_end) {
+			return nodes
+		}
 
 		// Parse media queries (reuse existing parser)
 		const media_nodes = this.parse_media_query_list()
@@ -830,7 +866,9 @@ export class AtRulePreludeParser {
 	private parse_namespace_prelude(): number[] {
 		const nodes: number[] = []
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		// Peek: if it's an IDENT it's an optional prefix, otherwise let parse_import_url() take it
 		const saved = this.lexer.save_position()
@@ -844,7 +882,9 @@ export class AtRulePreludeParser {
 		}
 
 		const url_node = this.parse_import_url()
-		if (url_node !== null) nodes.push(url_node)
+		if (url_node !== null) {
+			nodes.push(url_node)
+		}
 
 		return nodes
 	}
@@ -856,7 +896,9 @@ export class AtRulePreludeParser {
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
-			if (this.lexer.pos >= this.prelude_end) break
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
 
 			const token_type = this.peek_token_type()
 
@@ -921,10 +963,14 @@ export class AtRulePreludeParser {
 	private parse_custom_media_prelude(): number[] {
 		const nodes: number[] = []
 		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) return []
+		if (this.lexer.pos >= this.prelude_end) {
+			return []
+		}
 
 		this.next_token()
-		if (this.lexer.token_type !== TOKEN_IDENT) return []
+		if (this.lexer.token_type !== TOKEN_IDENT) {
+			return []
+		}
 
 		nodes.push(
 			this.create_node(IDENTIFIER, this.lexer.token_start, this.lexer.token_end),

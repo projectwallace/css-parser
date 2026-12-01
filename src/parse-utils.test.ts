@@ -4,7 +4,7 @@ import {
 	skip_whitespace_and_comments_forward,
 	skip_whitespace_and_comments_backward,
 	trim_boundaries,
-} from './parse-utils'
+} from './parse-utils.ts'
 
 describe('skip_whitespace_forward', () => {
 	test('should skip single space', () => {

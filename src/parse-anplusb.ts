@@ -4,18 +4,18 @@
 // Much inspiration taken from CSSTree (Roman Dvornov) - MIT License
 // https://github.com/csstree/csstree/blob/56afb6dd761149099cd3cdfb0a38e15e8cc0a71a/lib/syntax/node/AnPlusB.js#L106-L271
 
-import { Lexer } from './tokenize'
-import { NTH_SELECTOR, CSSDataArena } from './arena'
+import { Lexer } from './tokenize.ts'
+import { NTH_SELECTOR, CSSDataArena } from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_NUMBER,
 	TOKEN_DIMENSION,
 	TOKEN_DELIM,
 	type TokenType,
-} from './token-types'
-import { CHAR_MINUS_HYPHEN, CHAR_PLUS, str_equals, str_index_of } from './string-utils'
-import { CSSNode } from './css-node'
-import type { NthSelector } from './node-types'
+} from './token-types.ts'
+import { CHAR_MINUS_HYPHEN, CHAR_PLUS, str_equals, str_index_of } from './string-utils.ts'
+import { CSSNode } from './css-node.ts'
+import type { NthSelector } from './node-types.ts'
 
 /** @internal */
 export class ANplusBParser {
@@ -326,6 +326,8 @@ export function parse_anplusb(expr: string): NthSelector | null {
 	const parser = new ANplusBParser(arena, expr)
 	const nodeIndex = parser.parse_anplusb(0, expr.length)
 
-	if (nodeIndex === null) return null
+	if (nodeIndex === null) {
+		return null
+	}
 	return new CSSNode(arena, expr, nodeIndex) as NthSelector
 }

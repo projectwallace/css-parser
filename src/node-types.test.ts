@@ -1,7 +1,7 @@
 import { describe, test, expect, expectTypeOf } from 'vitest'
-import { parse } from './parse'
-import { parse_declaration } from './parse-declaration'
-import { parse_selector, parse_selector_list } from './parse-selector'
+import { parse } from './parse.ts'
+import { parse_declaration } from './parse-declaration.ts'
+import { parse_selector, parse_selector_list } from './parse-selector.ts'
 import {
 	is_stylesheet,
 	is_rule,
@@ -19,7 +19,7 @@ import {
 	is_nth_selector,
 	is_media_feature,
 	is_layer_name,
-} from './node-types'
+} from './node-types.ts'
 import type {
 	AnyNode,
 	StyleSheet,
@@ -49,7 +49,7 @@ import type {
 	ContainerQuery,
 	FeatureRange,
 	String,
-} from './node-types'
+} from './node-types.ts'
 
 // ---------------------------------------------------------------------------
 // Type predicate runtime behaviour

@@ -1,14 +1,22 @@
 // Main entry point - exports all public APIs
 
 // Function-based API (recommended)
-export { parse } from './parse'
-export { parse_selector, parse_selector_list } from './parse-selector'
-export { parse_atrule_prelude } from './parse-atrule-prelude'
-export { parse_declaration } from './parse-declaration'
-export { parse_value } from './parse-value'
-export { parse_dimension } from './parse-dimension'
-export { tokenize } from './tokenize'
-export { walk, traverse, walk_declarations, walk_selectors, walk_values, SKIP, BREAK } from './walk'
+export { parse } from './parse.ts'
+export { parse_selector, parse_selector_list } from './parse-selector.ts'
+export { parse_atrule_prelude } from './parse-atrule-prelude.ts'
+export { parse_declaration } from './parse-declaration.ts'
+export { parse_value } from './parse-value.ts'
+export { parse_dimension } from './parse-dimension.ts'
+export { tokenize } from './tokenize.ts'
+export {
+	walk,
+	traverse,
+	walk_declarations,
+	walk_selectors,
+	walk_values,
+	SKIP,
+	BREAK,
+} from './walk.ts'
 export {
 	is_custom,
 	is_vendor_prefixed,
@@ -18,22 +26,22 @@ export {
 	str_equals,
 	str_starts_with,
 	str_index_of,
-} from './string-helpers'
+} from './string-helpers.ts'
 
 // Advanced/class-based API
-export { type ParserOptions } from './parse'
+export { type ParserOptions } from './parse.ts'
 
 // Types
-export { type CloneOptions, type PlainCSSNode } from './css-node'
-export type { LexerPosition, CommentInfo, OnToken } from './tokenize'
+export { type CloneOptions, type PlainCSSNode } from './css-node.ts'
+export type { LexerPosition, CommentInfo, OnToken } from './tokenize.ts'
 
 // Constants - imported from dedicated constants file
 // This improves tree-shaking by avoiding the parse module if only constants are needed
-export * from './constants'
-export * from './token-types'
+export * from './constants.ts'
+export * from './token-types.ts'
 
 // Namespace object exports for convenience
-export { NODE_TYPES } from './constants'
+export { NODE_TYPES } from './constants.ts'
 
 // Node subtypes and type predicate functions
 export {
@@ -134,4 +142,4 @@ export {
 	is_feature_range,
 	is_atrule_prelude,
 	is_prelude_selectorlist,
-} from './node-types'
+} from './node-types.ts'

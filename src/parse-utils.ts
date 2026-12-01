@@ -5,7 +5,7 @@ import {
 	CHAR_LEFT_PAREN,
 	CHAR_RIGHT_PAREN,
 	is_whitespace,
-} from './string-utils'
+} from './string-utils.ts'
 
 export function skip_whitespace_forward(source: string, pos: number, end: number): number {
 	while (pos < end && is_whitespace(source.charCodeAt(pos))) {
@@ -99,7 +99,9 @@ export function trim_boundaries(
 	start = skip_whitespace_and_comments_forward(source, start, end)
 	end = skip_whitespace_and_comments_backward(source, end, start)
 
-	if (start >= end) return null
+	if (start >= end) {
+		return null
+	}
 	return [start, end]
 }
 
@@ -108,9 +110,13 @@ export function find_colon_at_depth_zero(source: string, start: number, end: num
 	let depth = 0
 	for (let i = start; i < end; i++) {
 		const ch = source.charCodeAt(i)
-		if (ch === CHAR_LEFT_PAREN) depth++
-		else if (ch === CHAR_RIGHT_PAREN) depth--
-		else if (ch === CHAR_COLON && depth === 0) return i
+		if (ch === CHAR_LEFT_PAREN) {
+			depth++
+		} else if (ch === CHAR_RIGHT_PAREN) {
+			depth--
+		} else if (ch === CHAR_COLON && depth === 0) {
+			return i
+		}
 	}
 	return -1
 }

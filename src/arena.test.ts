@@ -8,9 +8,9 @@ import {
 	FLAG_IMPORTANT,
 	FLAG_HAS_ERROR,
 	FLAG_LENGTH_OVERFLOW,
-} from './arena'
-import { parse } from './parse'
-import { CSSNode } from './css-node'
+} from './arena.ts'
+import { parse } from './parse.ts'
+import { CSSNode } from './css-node.ts'
 
 describe('CSSDataArena', () => {
 	describe('initialization', () => {

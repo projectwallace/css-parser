@@ -48,7 +48,7 @@ import {
 	AT_RULE_PRELUDE,
 	RATIO,
 	FLAG_IMPORTANT,
-} from './arena'
+} from './arena.ts'
 
 export {
 	STYLESHEET,
