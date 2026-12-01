@@ -378,35 +378,34 @@ export class Parser {
 		// Check if this could be a declaration (identifier or browser hack prefix)
 		const token_type = this.peek_type()
 
-		// Accept identifiers, at-keywords, and hash tokens outright. Delimiters and special
+		// Identifiers are by far the most common declaration start: go straight to the parser.
+		// Other tokens: at-keywords and hash tokens are accepted outright. Delimiters and special
 		// tokens are only accepted as single-character browser hack prefixes (e.g. `*zoom: 1`),
 		// excluding selector syntax that happens to share those tokens: . (class), > (child),
 		// + (adjacent), ~ (general), & (nesting).
-		const could_be_hack =
-			token_type === TOKEN_DELIM ||
-			token_type === TOKEN_LEFT_PAREN ||
-			token_type === TOKEN_RIGHT_PAREN ||
-			token_type === TOKEN_LEFT_BRACKET ||
-			token_type === TOKEN_RIGHT_BRACKET ||
-			token_type === TOKEN_COMMA ||
-			token_type === TOKEN_COLON
-		if (could_be_hack) {
-			const char_code = this.source.charCodeAt(this.lexer.token_start)
-			if (
-				char_code === CHAR_PERIOD ||
-				char_code === CHAR_GREATER_THAN ||
-				char_code === CHAR_PLUS ||
-				char_code === CHAR_TILDE ||
-				char_code === CHAR_AMPERSAND
-			) {
+		if (token_type !== TOKEN_IDENT) {
+			const could_be_hack =
+				token_type === TOKEN_DELIM ||
+				token_type === TOKEN_LEFT_PAREN ||
+				token_type === TOKEN_RIGHT_PAREN ||
+				token_type === TOKEN_LEFT_BRACKET ||
+				token_type === TOKEN_RIGHT_BRACKET ||
+				token_type === TOKEN_COMMA ||
+				token_type === TOKEN_COLON
+			if (could_be_hack) {
+				const char_code = this.source.charCodeAt(this.lexer.token_start)
+				if (
+					char_code === CHAR_PERIOD ||
+					char_code === CHAR_GREATER_THAN ||
+					char_code === CHAR_PLUS ||
+					char_code === CHAR_TILDE ||
+					char_code === CHAR_AMPERSAND
+				) {
+					return null
+				}
+			} else if (token_type !== TOKEN_AT_KEYWORD && token_type !== TOKEN_HASH) {
 				return null
 			}
-		} else if (
-			token_type !== TOKEN_IDENT &&
-			token_type !== TOKEN_AT_KEYWORD &&
-			token_type !== TOKEN_HASH
-		) {
-			return null
 		}
 
 		// Let DeclarationParser try to parse it and return null if it's not a valid declaration
