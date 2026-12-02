@@ -211,6 +211,8 @@ export type Declaration = Leaf<
 		/** VALUE node (parse_values=true), RAW node (parse_values=false), or null */
 		readonly value: Value | Raw | null
 		readonly is_important: boolean
+		/** Exact `!important` text as written (e.g. "!important", "! IE"), or null */
+		readonly important: string | null
 		readonly is_browserhack: boolean
 	}
 >

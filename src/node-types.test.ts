@@ -177,6 +177,7 @@ describe('type narrowing — compile-time', () => {
 			expectTypeOf(decl).toExtend<Declaration>()
 			expectTypeOf(decl.property).toEqualTypeOf<string>()
 			expectTypeOf(decl.is_important).toEqualTypeOf<boolean>()
+			expectTypeOf(decl.important).toEqualTypeOf<string | null>()
 			expectTypeOf(decl.is_browserhack).toEqualTypeOf<boolean>()
 			// `name`, `prelude`, `block` are absent on Declaration — verified by tsc
 		}
