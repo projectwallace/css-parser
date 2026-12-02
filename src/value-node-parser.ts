@@ -265,6 +265,48 @@ export class ValueNodeParser {
 		return depth === 0
 	}
 
+	// Parse value nodes up to the ')' closing an already-open '(' or function call, chained as
+	// siblings without an intermediate array (single-argument calls like var(--x) are common).
+	// Returns the first node (0 if none) and leaves the positions right before/after the ')' in
+	// paren_content_end/paren_close_end (`open_end` if it was never closed).
+	// Nested '(' and functions are consumed recursively by parse_value_node(), so any ')' seen
+	// here closes this level. Locals are used while scanning because that recursion reuses the fields.
+	private parse_paren_children(open_end: number): number {
+		let first = 0
+		let last = 0
+		let content_end = open_end
+		let close_end = open_end
+
+		while (this.lexer.pos < this.end) {
+			this.lexer.next_token(true)
+
+			const token_type = this.lexer.token_type
+			if (token_type === TOKEN_EOF || this.lexer.token_start >= this.end) {
+				break
+			}
+
+			if (token_type === TOKEN_RIGHT_PAREN) {
+				content_end = this.lexer.token_start
+				close_end = this.lexer.token_end
+				break
+			}
+
+			const child = this.parse_value_node()
+			if (child !== null) {
+				if (first === 0) {
+					first = child
+				} else {
+					this.arena.set_next_sibling(last, child)
+				}
+				last = child
+			}
+		}
+
+		this.paren_content_end = content_end
+		this.paren_close_end = close_end
+		return first
+	}
+
 	private parse_function_node(start: number, end: number): number {
 		// Function name is everything before the '('
 		// The lexer's TOKEN_FUNCTION includes the '(' at the end
@@ -289,8 +331,7 @@ export class ValueNodeParser {
 			this.lexer.token_line,
 			this.lexer.token_column,
 		)
-		this.arena.set_content_start_delta(node, 0)
-		this.arena.set_content_length(node, name_end - start)
+		this.arena.set_content(node, 0, name_end - start)
 
 		// Special handling for url() and src() functions with unquoted content:
 		// Don't parse contents to preserve URLs with dots, base64, inline SVGs, etc.
@@ -336,63 +377,23 @@ export class ValueNodeParser {
 				this.arena.set_length(node, func_end - start)
 
 				// Set value to the content between parentheses (accessible via node.value)
-				this.arena.set_value_start_delta(node, content_start - start)
-				this.arena.set_value_length(node, content_end - content_start)
+				this.arena.set_value(node, content_start - start, content_end - content_start)
 
 				return node
 			}
 		}
 
-		// Parse function arguments (everything until matching ')'), chained as siblings
-		// without an intermediate array (single-argument calls like var(--x) are common)
-		let first_arg = 0
-		let last_arg = 0
-		let paren_depth = 1
-		let func_end = end
+		// Parse function arguments (everything until matching ')')
 		const content_start = end // Position after function name and '('
-		let content_end = end
-
-		while (this.lexer.pos < this.end && paren_depth > 0) {
-			this.lexer.next_token(true)
-
-			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) {
-				break
-			}
-			if (this.lexer.token_start >= this.end) {
-				break
-			}
-
-			// Check for closing paren
-			// Note: We don't track paren_depth for TOKEN_LEFT_PAREN or TOKEN_FUNCTION here
-			// because parse_value_node() will recursively handle them
-			if (token_type === TOKEN_RIGHT_PAREN) {
-				paren_depth--
-				if (paren_depth === 0) {
-					content_end = this.lexer.token_start // Position of ')'
-					func_end = this.lexer.token_end
-					break
-				}
-			}
-
-			// Parse argument node
-			const arg_node = this.parse_value_node()
-			if (arg_node !== null) {
-				if (first_arg === 0) {
-					first_arg = arg_node
-				} else {
-					this.arena.set_next_sibling(last_arg, arg_node)
-				}
-				last_arg = arg_node
-			}
-		}
+		const first_arg = this.parse_paren_children(end)
+		const content_end = this.paren_content_end
+		const func_end = this.paren_close_end
 
 		// Set function total length
 		this.arena.set_length(node, func_end - start)
 
 		// Set value to the content between parentheses (accessible via node.value)
-		this.arena.set_value_start_delta(node, content_start - start)
-		this.arena.set_value_length(node, content_end - content_start)
+		this.arena.set_value(node, content_start - start, content_end - content_start)
 
 		// Link arguments as children
 		if (first_arg !== 0) {
@@ -417,8 +418,7 @@ export class ValueNodeParser {
 		const save_col = this.lexer.token_column
 
 		const node = this.arena.create_node(FUNCTION, start, 0, save_line, save_col)
-		this.arena.set_content_start_delta(node, 0)
-		this.arena.set_content_length(node, name_end - start) // length of "if"
+		this.arena.set_content(node, 0, name_end - start) // length of "if"
 
 		const branches: number[] = []
 		let func_end = end
@@ -557,12 +557,10 @@ export class ValueNodeParser {
 				branch_line,
 				branch_col,
 			)
-			this.arena.set_content_start_delta(branch_node, 0)
-			this.arena.set_content_length(branch_node, condition_end_pos - branch_start)
+			this.arena.set_content(branch_node, 0, condition_end_pos - branch_start)
 
 			if (value_start !== -1) {
-				this.arena.set_value_start_delta(branch_node, value_start - branch_start)
-				this.arena.set_value_length(branch_node, value_last_end - value_start)
+				this.arena.set_value(branch_node, value_start - branch_start, value_last_end - value_start)
 			}
 
 			const branch_children: number[] = [condition_node]
@@ -574,8 +572,7 @@ export class ValueNodeParser {
 		}
 
 		this.arena.set_length(node, func_end - start)
-		this.arena.set_value_start_delta(node, content_start - start)
-		this.arena.set_value_length(node, content_end - content_start)
+		this.arena.set_value(node, content_start - start, content_end - content_start)
 		this.arena.append_children(node, branches)
 
 		return node
@@ -719,6 +716,10 @@ export class ValueNodeParser {
 		const func_col = this.lexer.token_column
 
 		const content_start = token_end // right after '('
+		// A function name can't span lines, so the content starts on the same line, after the name and '('
+		const content_line = func_line
+		const content_col = func_col + (content_start - func_start)
+		this.condition_parser.anchor(content_start, content_line, content_col)
 		let content_end = content_start
 		let func_end = content_start
 
@@ -741,18 +742,20 @@ export class ValueNodeParser {
 			func_line,
 			func_col,
 		)
-		this.arena.set_content_start_delta(func_node, 0)
-		this.arena.set_content_length(func_node, func_name_end - func_start)
-		this.arena.set_value_start_delta(func_node, content_start - func_start)
-		this.arena.set_value_length(func_node, content_end - content_start)
+		this.arena.set_content(func_node, 0, func_name_end - func_start)
+		this.arena.set_value(func_node, content_start - func_start, content_end - content_start)
 
 		// Parse content based on function name
 		let child_nodes: number[] = []
 
-		if (str_equals_range(this.source, func_start, func_name_end, 'style')) {
-			// style(<style-query>): a bare single declaration when the content has a top-level
-			// ':' (style(--x: 1)); otherwise the full compound and/or/not grammar over
-			// parenthesized declarations, same as `@supports` — style((--a: 1) or (--a: 2)).
+		if (
+			str_equals_range(this.source, func_start, func_name_end, 'style') ||
+			str_equals_range(this.source, func_start, func_name_end, 'supports')
+		) {
+			// style(<style-query>) / supports(<supports-condition>): a bare single declaration when the
+			// content has a top-level ':' (style(--x: 1), supports(display: grid) — no extra parens
+			// needed); otherwise the full compound and/or/not grammar over parenthesized conditions,
+			// same as `@supports` — style((--a: 1) or (--a: 2)), supports(not (c)), nested selector()/…
 			const decl = this.condition_parser.parse_supports_declaration_content(
 				content_start,
 				content_end,
@@ -761,27 +764,8 @@ export class ValueNodeParser {
 				child_nodes = this.condition_parser.parse_supports_condition(
 					content_start,
 					content_end,
-					func_line,
-					func_col,
-				)
-			} else {
-				child_nodes = [decl]
-			}
-		} else if (str_equals_range(this.source, func_start, func_name_end, 'supports')) {
-			// supports(<supports-condition>): a bare single declaration when the content has a
-			// top-level ':' (matching style()'s shorthand — supports(display: grid), no extra
-			// parens needed); otherwise the full compound grammar, same as `@supports`'s own
-			// prelude — supports((a) and (b)), supports(not (c)), nested style()/selector()/…
-			const decl = this.condition_parser.parse_supports_declaration_content(
-				content_start,
-				content_end,
-			)
-			if (decl === null) {
-				child_nodes = this.condition_parser.parse_supports_condition(
-					content_start,
-					content_end,
-					func_line,
-					func_col,
+					content_line,
+					content_col,
 				)
 			} else {
 				child_nodes = [decl]
@@ -868,51 +852,11 @@ export class ValueNodeParser {
 			this.lexer.token_column,
 		)
 
-		// Parse parenthesized content (everything until matching ')'), chained as siblings
-		// without an intermediate array
-		let first_child = 0
-		let last_child = 0
-		let paren_depth = 1
-		let paren_end = end
-
-		while (this.lexer.pos < this.end && paren_depth > 0) {
-			this.lexer.next_token(true)
-
-			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_EOF) {
-				break
-			}
-			if (this.lexer.token_start >= this.end) {
-				break
-			}
-
-			// Check for closing paren BEFORE parsing child nodes
-			// This is important because child nodes (like nested parentheses or functions)
-			// will consume tokens including closing parens
-			if (token_type === TOKEN_RIGHT_PAREN) {
-				paren_depth--
-				if (paren_depth === 0) {
-					paren_end = this.lexer.token_end
-					break
-				}
-			}
-
-			// Parse child node
-			// Note: We don't track paren_depth for LEFT_PAREN or TOKEN_FUNCTION here
-			// because parse_value_node() will recursively handle them
-			const child_node = this.parse_value_node()
-			if (child_node !== null) {
-				if (first_child === 0) {
-					first_child = child_node
-				} else {
-					this.arena.set_next_sibling(last_child, child_node)
-				}
-				last_child = child_node
-			}
-		}
+		// Parse parenthesized content (everything until matching ')')
+		const first_child = this.parse_paren_children(end)
 
 		// Set parenthesis total length (includes opening and closing parens)
-		this.arena.set_length(node, paren_end - start)
+		this.arena.set_length(node, this.paren_close_end - start)
 
 		// Link children as siblings
 		if (first_child !== 0) {

@@ -36,7 +36,11 @@ import {
 	CHAR_LESS_THAN,
 	CHAR_GREATER_THAN,
 } from './string-utils.ts'
-import { trim_boundaries, skip_whitespace_and_comments_forward } from './parse-utils.ts'
+import {
+	trim_boundaries,
+	skip_whitespace_and_comments_forward,
+	PositionTracker,
+} from './parse-utils.ts'
 import { CSSNode } from './css-node.ts'
 import type { AnyNode } from './node-types.ts'
 import { ValueNodeParser } from './value-node-parser.ts'
@@ -49,6 +53,8 @@ export class AtRulePreludeParser {
 	private arena: CSSDataArena
 	private source: string
 	private prelude_end: number
+	// Start-of-node line/column for nodes created from offsets (the lexer only knows where it is now)
+	private positions: PositionTracker
 	// Shared with declaration values so calc()/env()/var() get structured children, not raw text
 	private value_node_parser: ValueNodeParser
 	// Wraps shorthand @property initial values in a Value node
@@ -65,6 +71,7 @@ export class AtRulePreludeParser {
 		// Create a lexer instance for prelude parsing
 		this.lexer = new Lexer(source)
 		this.prelude_end = 0
+		this.positions = new PositionTracker(source)
 		this.value_node_parser = new ValueNodeParser(arena, source)
 		this.value_parser = new ValueParser(arena, source)
 		this.condition_parser = new ConditionParser(arena, source, this.value_node_parser)
@@ -80,6 +87,7 @@ export class AtRulePreludeParser {
 		column: number = 1,
 	): number[] {
 		this.prelude_end = end
+		this.positions.reset(start, line, column)
 
 		// Position lexer at prelude start
 		this.lexer.seek(start, line, column)
@@ -110,13 +118,13 @@ export class AtRulePreludeParser {
 			case 'position-try':
 			case 'font-feature-values':
 			case 'page':
-				return this.parse_identifier()
+				return this.parse_single_token(TOKEN_IDENT, IDENTIFIER)
 			case 'function':
 				return this.parse_function_prelude()
 			case 'import':
 				return this.parse_import_prelude()
 			case 'charset':
-				return this.parse_charset_prelude()
+				return this.parse_single_token(TOKEN_STRING, STRING)
 			case 'namespace':
 				return this.parse_namespace_prelude()
 			case 'scope':
@@ -157,12 +165,13 @@ export class AtRulePreludeParser {
 	}
 
 	private create_node(type: number, start: number, end: number): number {
+		this.positions.seek(start)
 		return this.arena.create_node(
 			type,
 			start,
 			end - start,
-			this.lexer.token_line,
-			this.lexer.token_column,
+			this.positions.line,
+			this.positions.column,
 		)
 	}
 
@@ -199,6 +208,21 @@ export class AtRulePreludeParser {
 		this.paren_content_end = content_end
 		this.paren_close_end = close_end
 		return depth === 0
+	}
+
+	// Parse the media feature whose '(' is the current token. The condition parser scans with its
+	// own lexer, so resync ours past what it consumed.
+	private parse_media_feature_component(): number | null {
+		const feature = this.condition_parser.parse_media_feature(
+			this.lexer.token_start,
+			this.prelude_end,
+			this.lexer.token_line,
+			this.lexer.token_column,
+		)
+		if (feature !== null) {
+			this.condition_parser.seek_to_end(this.lexer)
+		}
+		return feature
 	}
 
 	// Parse a single media query: screen and (min-width: 768px)
@@ -258,16 +282,7 @@ export class AtRulePreludeParser {
 
 			// Media feature: (min-width: 768px)
 			if (token_type === TOKEN_LEFT_PAREN) {
-				component = this.condition_parser.parse_media_feature(
-					this.lexer.token_start,
-					this.prelude_end,
-					this.lexer.token_line,
-					this.lexer.token_column,
-				)
-				if (component !== null) {
-					// condition_parser scanned with its own lexer — resync ours past what it consumed
-					this.condition_parser.seek_to_end(this.lexer)
-				}
+				component = this.parse_media_feature_component()
 			}
 			// Identifier: media type or operator (and, or, not)
 			else if (token_type === TOKEN_IDENT) {
@@ -330,15 +345,7 @@ export class AtRulePreludeParser {
 
 			// Container feature: (min-width: 400px)
 			if (token_type === TOKEN_LEFT_PAREN) {
-				component = this.condition_parser.parse_media_feature(
-					this.lexer.token_start,
-					this.prelude_end,
-					this.lexer.token_line,
-					this.lexer.token_column,
-				)
-				if (component !== null) {
-					this.condition_parser.seek_to_end(this.lexer)
-				}
+				component = this.parse_media_feature_component()
 			}
 			// Function: style(--custom: 1)
 			else if (token_type === TOKEN_FUNCTION) {
@@ -441,8 +448,7 @@ export class AtRulePreludeParser {
 
 				// Layer name (possibly dotted)
 				const layer = this.create_node(LAYER_NAME, name_start, name_end)
-				this.arena.set_content_start_delta(layer, 0)
-				this.arena.set_content_length(layer, name_end - name_start)
+				this.arena.set_content(layer, 0, name_end - name_start)
 				nodes.push(layer)
 			} else if (token_type === TOKEN_COMMA) {
 				// Skip comma separator
@@ -577,8 +583,9 @@ export class AtRulePreludeParser {
 		return type
 	}
 
-	// Parse single identifier: keyframe name, property name
-	private parse_identifier(): number[] {
+	// Parse a prelude that is a single token of `token_type`, e.g. an identifier (keyframe name,
+	// page name) or a string (@charset "UTF-8")
+	private parse_single_token(token_type: TokenType, node_type: number): number[] {
 		this.skip_whitespace()
 		if (this.lexer.pos >= this.prelude_end) {
 			return []
@@ -586,33 +593,11 @@ export class AtRulePreludeParser {
 
 		this.next_token()
 
-		if (this.lexer.token_type !== TOKEN_IDENT) {
+		if (this.lexer.token_type !== token_type) {
 			return []
 		}
 
-		// Create identifier node
-		const ident = this.create_node(IDENTIFIER, this.lexer.token_start, this.lexer.token_end)
-
-		return [ident]
-	}
-
-	// Parse @charset prelude: "UTF-8"
-	private parse_charset_prelude(): number[] {
-		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) {
-			return []
-		}
-
-		this.next_token()
-
-		if (this.lexer.token_type !== TOKEN_STRING) {
-			return []
-		}
-
-		// Create string node
-		const str = this.create_node(STRING, this.lexer.token_start, this.lexer.token_end)
-
-		return [str]
+		return [this.create_node(node_type, this.lexer.token_start, this.lexer.token_end)]
 	}
 
 	// Parse @import prelude: url() [layer] [supports()] [media-query-list]
@@ -720,8 +705,7 @@ export class AtRulePreludeParser {
 				// Bare `layer` keyword: an unnamed layer
 				if (this.lexer.token_type === TOKEN_IDENT) {
 					const layer_node = this.create_node(LAYER_NAME, layer_start, this.lexer.token_end)
-					this.arena.set_content_start_delta(layer_node, 0)
-					this.arena.set_content_length(layer_node, 0)
+					this.arena.set_content(layer_node, 0, 0)
 					return layer_node
 				}
 
@@ -733,13 +717,11 @@ export class AtRulePreludeParser {
 				const layer_end = matched ? this.paren_close_end : this.lexer.pos
 
 				const func_node = this.create_node(FUNCTION, layer_start, layer_end)
-				this.arena.set_content_start_delta(func_node, 0)
-				this.arena.set_content_length(func_node, name_end - layer_start)
+				this.arena.set_content(func_node, 0, name_end - layer_start)
 
 				const trimmed = matched ? trim_boundaries(this.source, content_start, content_end) : null
 				if (trimmed) {
-					this.arena.set_value_start_delta(func_node, trimmed[0] - layer_start)
-					this.arena.set_value_length(func_node, trimmed[1] - trimmed[0])
+					this.arena.set_value(func_node, trimmed[0] - layer_start, trimmed[1] - trimmed[0])
 
 					// Read the names exactly like an `@layer` prelude does
 					const after_close = this.lexer.save_position()
@@ -784,8 +766,6 @@ export class AtRulePreludeParser {
 				const supports_start = this.lexer.token_start
 				const name_end = this.lexer.token_end - 1
 				const content_start = this.lexer.token_end // After the opening '('
-				const line = this.lexer.line
-				const column = this.lexer.column
 
 				// Find matching closing parenthesis
 				this.scan_matching_paren()
@@ -793,17 +773,19 @@ export class AtRulePreludeParser {
 				const supports_end = this.paren_close_end
 
 				const func_node = this.create_node(FUNCTION, supports_start, supports_end)
-				this.arena.set_content_start_delta(func_node, 0)
-				this.arena.set_content_length(func_node, name_end - supports_start)
+				this.arena.set_content(func_node, 0, name_end - supports_start)
 
 				const trimmed = trim_boundaries(this.source, content_start, content_end)
 				if (trimmed) {
 					const condition_start = trimmed[0]
 					const condition_end = trimmed[1]
 					const condition_length = condition_end - condition_start
-					this.arena.set_value_start_delta(func_node, condition_start - supports_start)
-					this.arena.set_value_length(func_node, condition_length)
+					this.arena.set_value(func_node, condition_start - supports_start, condition_length)
 
+					this.positions.seek(condition_start)
+					const condition_line = this.positions.line
+					const condition_column = this.positions.column
+					this.condition_parser.anchor(condition_start, condition_line, condition_column)
 					const decl_child = this.condition_parser.parse_supports_declaration_content(
 						condition_start,
 						condition_end,
@@ -812,14 +794,13 @@ export class AtRulePreludeParser {
 						const children = this.condition_parser.parse_supports_condition(
 							condition_start,
 							condition_end,
-							line,
-							column,
+							condition_line,
+							condition_column,
 						)
 						this.arena.append_children(func_node, children)
 					} else {
 						const query = this.create_node(SUPPORTS_QUERY, condition_start, condition_end)
-						this.arena.set_value_start_delta(query, 0)
-						this.arena.set_value_length(query, condition_length)
+						this.arena.set_value(query, 0, condition_length)
 						this.arena.set_first_child(query, decl_child)
 						this.arena.set_first_child(func_node, query)
 					}
@@ -917,8 +898,7 @@ export class AtRulePreludeParser {
 				const scope_node = this.create_node(PRELUDE_SELECTORLIST, paren_start, paren_end)
 				const trimmed = trim_boundaries(this.source, content_start, content_end)
 				if (trimmed) {
-					this.arena.set_value_start_delta(scope_node, trimmed[0] - paren_start)
-					this.arena.set_value_length(scope_node, trimmed[1] - trimmed[0])
+					this.arena.set_value(scope_node, trimmed[0] - paren_start, trimmed[1] - trimmed[0])
 
 					// <scope-start>/<scope-end> are plain <selector-list>s; unlike :has(), no leading combinator
 					let line = content_line

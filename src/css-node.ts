@@ -210,6 +210,7 @@ export type PlainCSSNode = {
 
 	// Flags (only when true)
 	is_important?: boolean
+	important?: string | null
 	is_vendor_prefixed?: boolean
 	is_browserhack?: boolean
 	has_error?: boolean
@@ -286,6 +287,7 @@ const enumerable_properties = [
 	'is_vendor_prefixed',
 	'has_error',
 	'is_important',
+	'important',
 	'left',
 	'right',
 ] as const
@@ -614,19 +616,15 @@ export class CSSNode {
 		if (ch1 === CHAR_EQUALS) {
 			return this.source.at(pos)!
 		}
-		if (ch1 === CHAR_TILDE && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_PIPE && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_CARET && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_DOLLAR && ch2 === CHAR_EQUALS) {
-			return this.source.substring(pos, pos + 2)
-		}
-		if (ch1 === CHAR_ASTERISK && ch2 === CHAR_EQUALS) {
+		// ~= |= ^= $= *=
+		if (
+			ch2 === CHAR_EQUALS &&
+			(ch1 === CHAR_TILDE ||
+				ch1 === CHAR_PIPE ||
+				ch1 === CHAR_CARET ||
+				ch1 === CHAR_DOLLAR ||
+				ch1 === CHAR_ASTERISK)
+		) {
 			return this.source.substring(pos, pos + 2)
 		}
 		return null
@@ -713,6 +711,15 @@ export class CSSNode {
 		return this.arena.has_flag(this.index, FLAG_IMPORTANT)
 	}
 
+	// Exact source text of the important annotation ("!important", "! IE"), null if absent
+	get important(): string | null | undefined {
+		if (this.type !== DECLARATION) {
+			return undefined
+		}
+		const range = this.arena.get_important(this.index)
+		return range ? this.source.substring(range[0], range[1]) : null
+	}
+
 	// Check if this declaration has a browser hack prefix
 	get is_browserhack(): boolean | undefined {
 		if (this.type !== DECLARATION) {
@@ -724,25 +731,19 @@ export class CSSNode {
 	// Check if this has a vendor prefix (computed on-demand)
 	get is_vendor_prefixed(): boolean {
 		switch (this.type) {
+			// Check the name: property (-webkit-transform), pseudo-class/element without colons
+			// (-webkit-autofill), at-rule (-webkit-keyframes), function (-webkit-gradient) or media feature
+			// (-ms-high-contrast)
 			case DECLARATION:
-				// Check property name (e.g., -webkit-transform)
-				return is_vendor_prefixed(this.get_content())
 			case PSEUDO_CLASS_SELECTOR:
 			case PSEUDO_ELEMENT_SELECTOR:
-				// Check pseudo-class/element name without colons (e.g., -webkit-autofill, -webkit-scrollbar)
-				return is_vendor_prefixed(this.get_content())
 			case AT_RULE:
-				// Check at-rule name (e.g., -webkit-keyframes from @-webkit-keyframes)
-				return is_vendor_prefixed(this.get_content())
 			case FUNCTION:
-				// Check function name (e.g., -webkit-gradient from -webkit-gradient())
+			case MEDIA_FEATURE:
 				return is_vendor_prefixed(this.get_content())
 			case IDENTIFIER:
 				// Check identifier value (e.g., -webkit-sticky)
 				return is_vendor_prefixed(this.text)
-			case MEDIA_FEATURE:
-				// Check property name (e.g., -ms-high-contrast)
-				return is_vendor_prefixed(this.get_content())
 			default:
 				return false
 		}

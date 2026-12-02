@@ -119,6 +119,7 @@ parse_selector_list('h1, h2').children.map((s) => s.text) // ["h1", "h2"]
 const decl = parse_declaration('color: red !important')
 decl.property // "color"
 decl.is_important // true
+decl.important // "!important"
 
 for (const node of parse_value('10px 20px')) {
 	node.type_name // "Dimension"

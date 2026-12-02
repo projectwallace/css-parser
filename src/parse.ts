@@ -37,6 +37,7 @@ import {
 import {
 	skip_whitespace_and_comments_forward,
 	skip_whitespace_and_comments_backward,
+	PositionTracker,
 } from './parse-utils.ts'
 import {
 	CHAR_PERIOD,
@@ -95,12 +96,15 @@ export class Parser {
 	private selector_parser: SelectorParser | null
 	private prelude_parser: AtRulePreludeParser | null
 	private declaration_parser: DeclarationParser
+	// Offset -> line/column for at-rule preludes, which start after the at-rule's own position
+	private positions: PositionTracker
 	private parse_values_enabled: boolean
 	private parse_selectors_enabled: boolean
 	private parse_atrule_preludes_enabled: boolean
 
 	constructor(source: string, options?: ParserOptions) {
 		this.source = source
+		this.positions = new PositionTracker(source)
 
 		const opts: ParserOptions = options || {}
 
@@ -284,12 +288,12 @@ export class Parser {
 		}
 		// Capture block start position (right after '{') before consuming the token
 		const block_start = this.lexer.token_end
+		const block_line = this.lexer.token_line
+		const block_column = this.lexer.token_column + 1 // '{' is one char on one line
 		this.next_token() // consume '{'
 		this.arena.set_flag(style_rule, FLAG_HAS_BLOCK) // Style rules always have blocks
 
 		// Create block node (length will be set later)
-		const block_line = this.lexer.token_line
-		const block_column = this.lexer.token_column
 		const block_node = this.arena.create_node(
 			BLOCK,
 			block_start,
@@ -378,35 +382,34 @@ export class Parser {
 		// Check if this could be a declaration (identifier or browser hack prefix)
 		const token_type = this.peek_type()
 
-		// Accept identifiers, at-keywords, and hash tokens outright. Delimiters and special
+		// Identifiers are by far the most common declaration start: go straight to the parser.
+		// Other tokens: at-keywords and hash tokens are accepted outright. Delimiters and special
 		// tokens are only accepted as single-character browser hack prefixes (e.g. `*zoom: 1`),
 		// excluding selector syntax that happens to share those tokens: . (class), > (child),
 		// + (adjacent), ~ (general), & (nesting).
-		const could_be_hack =
-			token_type === TOKEN_DELIM ||
-			token_type === TOKEN_LEFT_PAREN ||
-			token_type === TOKEN_RIGHT_PAREN ||
-			token_type === TOKEN_LEFT_BRACKET ||
-			token_type === TOKEN_RIGHT_BRACKET ||
-			token_type === TOKEN_COMMA ||
-			token_type === TOKEN_COLON
-		if (could_be_hack) {
-			const char_code = this.source.charCodeAt(this.lexer.token_start)
-			if (
-				char_code === CHAR_PERIOD ||
-				char_code === CHAR_GREATER_THAN ||
-				char_code === CHAR_PLUS ||
-				char_code === CHAR_TILDE ||
-				char_code === CHAR_AMPERSAND
-			) {
+		if (token_type !== TOKEN_IDENT) {
+			const could_be_hack =
+				token_type === TOKEN_DELIM ||
+				token_type === TOKEN_LEFT_PAREN ||
+				token_type === TOKEN_RIGHT_PAREN ||
+				token_type === TOKEN_LEFT_BRACKET ||
+				token_type === TOKEN_RIGHT_BRACKET ||
+				token_type === TOKEN_COMMA ||
+				token_type === TOKEN_COLON
+			if (could_be_hack) {
+				const char_code = this.source.charCodeAt(this.lexer.token_start)
+				if (
+					char_code === CHAR_PERIOD ||
+					char_code === CHAR_GREATER_THAN ||
+					char_code === CHAR_PLUS ||
+					char_code === CHAR_TILDE ||
+					char_code === CHAR_AMPERSAND
+				) {
+					return null
+				}
+			} else if (token_type !== TOKEN_AT_KEYWORD && token_type !== TOKEN_HASH) {
 				return null
 			}
-		} else if (
-			token_type !== TOKEN_IDENT &&
-			token_type !== TOKEN_AT_KEYWORD &&
-			token_type !== TOKEN_HASH
-		) {
-			return null
 		}
 
 		// Let DeclarationParser try to parse it and return null if it's not a valid declaration
@@ -440,8 +443,7 @@ export class Parser {
 		)
 
 		// Store at-rule name in contentStart/contentLength
-		this.arena.set_content_start_delta(at_rule, name_start - at_rule_start)
-		this.arena.set_content_length(at_rule, name_length)
+		this.arena.set_content(at_rule, name_start - at_rule_start, name_length)
 
 		// Track prelude start and end
 		const prelude_start = this.lexer.token_start
@@ -485,43 +487,29 @@ export class Parser {
 		)
 		let prelude_wrapper: number | null = null
 		if (trimmed_start < trimmed_end) {
-			// Create AT_RULE_PRELUDE wrapper if prelude parsing is enabled
-			if (this.prelude_parser) {
-				// Parse prelude and add structured nodes as children
-				const prelude_nodes = this.prelude_parser.parse_prelude(
+			// The prelude starts after the '@name', so derive its own line/column from the at-rule's
+			this.positions.reset(at_rule_start, at_rule_line, at_rule_column)
+			const prelude_line = this.positions.line_at(trimmed_start)
+			const prelude_column = this.positions.column
+
+			// Parse prelude (if enabled) and add structured nodes as children of an AT_RULE_PRELUDE
+			// wrapper; otherwise (or when nothing was parsed) keep the prelude as a RAW node
+			const prelude_nodes =
+				this.prelude_parser?.parse_prelude(
 					at_rule_name,
 					trimmed_start,
 					trimmed_end,
-					at_rule_line,
-					at_rule_column,
-				)
-				if (prelude_nodes.length > 0) {
-					prelude_wrapper = this.arena.create_node(
-						AT_RULE_PRELUDE,
-						trimmed_start,
-						trimmed_end - trimmed_start,
-						at_rule_line,
-						at_rule_column,
-					)
-					this.arena.append_children(prelude_wrapper, prelude_nodes)
-				} else {
-					prelude_wrapper = this.arena.create_node(
-						RAW,
-						trimmed_start,
-						trimmed_end - trimmed_start,
-						at_rule_line,
-						at_rule_column,
-					)
-				}
-			} else {
-				prelude_wrapper = this.arena.create_node(
-					RAW,
-					trimmed_start,
-					trimmed_end - trimmed_start,
-					at_rule_line,
-					at_rule_column,
-				)
-			}
+					prelude_line,
+					prelude_column,
+				) ?? []
+			prelude_wrapper = this.arena.create_node(
+				prelude_nodes.length > 0 ? AT_RULE_PRELUDE : RAW,
+				trimmed_start,
+				trimmed_end - trimmed_start,
+				prelude_line,
+				prelude_column,
+			)
+			this.arena.append_children(prelude_wrapper, prelude_nodes)
 		}
 
 		let last_end = this.lexer.token_end
@@ -530,12 +518,12 @@ export class Parser {
 		if (this.peek_type() === TOKEN_LEFT_BRACE) {
 			// Capture block start position (right after '{') before consuming the token
 			const block_start = this.lexer.token_end
+			const block_line = this.lexer.token_line
+			const block_column = this.lexer.token_column + 1 // '{' is one char on one line
 			this.next_token() // consume '{'
 			this.arena.set_flag(at_rule, FLAG_HAS_BLOCK) // At-rule has a block
 
 			// Create block node (length will be set later)
-			const block_line = this.lexer.token_line
-			const block_column = this.lexer.token_column
 			const block_node = this.arena.create_node(
 				BLOCK,
 				block_start,

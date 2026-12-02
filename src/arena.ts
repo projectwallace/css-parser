@@ -115,6 +115,7 @@ export class CSSDataArena {
 	private count: number // Number of nodes currently allocated
 	private growth_count: number // Number of times the arena has grown
 	private overflow_lengths: Map<number, number> // Stores actual lengths for nodes > 65535 chars
+	private important_ranges: Map<number, [number, number]> // Source range of "!important" per declaration; only !important declarations have an entry, so nodes stay 32 bytes
 	private parents: Uint32Array | null = null // Built on first get_parent() call; nothing is stored per node while parsing
 
 	// Growth multiplier when capacity is exceeded
@@ -145,6 +146,7 @@ export class CSSDataArena {
 		this.buffer = new ArrayBuffer(initial_capacity * BYTES_PER_NODE)
 		this.view = new DataView(this.buffer)
 		this.overflow_lengths = new Map()
+		this.important_ranges = new Map()
 	}
 
 	// Calculate recommended initial capacity based on CSS source size
@@ -297,6 +299,17 @@ export class CSSDataArena {
 		this.overflow_lengths.set(node_index, length)
 	}
 
+	// Mark a declaration as important and record where its "!important" text sits in the source
+	set_important(node_index: number, start: number, end: number): void {
+		this.set_flag(node_index, FLAG_IMPORTANT)
+		this.important_ranges.set(node_index, [start, end])
+	}
+
+	// Source range [start, end) of the "!important" text, undefined if the declaration isn't important
+	get_important(node_index: number): [number, number] | undefined {
+		return this.important_ranges.get(node_index)
+	}
+
 	// Write content start delta (offset from startOffset)
 	set_content_start_delta(node_index: number, delta: number): void {
 		this.view.setUint16(this.node_offset(node_index) + 16, delta, true)
@@ -325,6 +338,18 @@ export class CSSDataArena {
 	// Write value length
 	set_value_length(node_index: number, length: number): void {
 		this.view.setUint16(this.node_offset(node_index) + 22, length, true)
+	}
+
+	// Write content start delta and length together
+	set_content(node_index: number, delta: number, length: number): void {
+		this.set_content_start_delta(node_index, delta)
+		this.set_content_length(node_index, length)
+	}
+
+	// Write value start delta and length together
+	set_value(node_index: number, delta: number, length: number): void {
+		this.set_value_start_delta(node_index, delta)
+		this.set_value_length(node_index, length)
 	}
 
 	// --- Node Creation ---

@@ -1124,6 +1124,7 @@ describe('CSSNode', () => {
 				const clone = decl.clone()
 
 				expect(clone.is_important).toBe(true)
+				expect(clone.important).toBe('!important')
 			})
 
 			test('is_important is false', () => {

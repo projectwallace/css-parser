@@ -145,6 +145,35 @@ describe('parse_declaration', () => {
 		})
 	})
 
+	describe('important text', () => {
+		test.each([
+			['color: red !important', '!important'],
+			['color: red !important;', '!important'],
+			['color: red!important', '!important'],
+			['color: red ! important', '! important'],
+			['color: red !IMPORTANT', '!IMPORTANT'],
+			['color: red !ie', '!ie'],
+			['color: red !important /* c */;', '!important'],
+			['color: red !important/* c */;', '!important'],
+			['color: red /* ! */ !important', '!important'],
+			['color: red /* c */ ! /* c */ important;', '! /* c */ important'],
+			['color: !important', '!important'],
+		])('%s', (source, expected) => {
+			expect(parse_declaration(source).important).toBe(expected)
+		})
+
+		test('null when not important', () => {
+			expect(parse_declaration('color: red').important).toBeNull()
+			expect(parse_declaration('color: red;').important).toBeNull()
+			expect(parse_declaration('color: red !').important).toBeNull()
+		})
+
+		test('undefined on non-declaration nodes', () => {
+			const value = parse_declaration('color: red !important').first_child!
+			expect((value as { important?: unknown }).important).toBeUndefined()
+		})
+	})
+
 	describe('Vendor Prefixes', () => {
 		test('-webkit- vendor prefix', () => {
 			const node = parse_declaration('-webkit-transform: rotate(45deg)')
