@@ -183,6 +183,17 @@ describe('type narrowing — compile-time', () => {
 		}
 	})
 
+	test('Declaration narrows important to string / null via is_important', () => {
+		const decl = parse_declaration('color: red !important')
+		if (decl.is_important) {
+			expectTypeOf(decl.important).toEqualTypeOf<string>()
+			expect(decl.important).toBe('!important')
+		} else {
+			expectTypeOf(decl.important).toEqualTypeOf<null>()
+		}
+		expect(parse_declaration('color: red').important).toBeNull()
+	})
+
 	test('is_block narrows is_empty to boolean', () => {
 		const root = parse('a { color: red }')
 		const rule = root.first_child! as Rule

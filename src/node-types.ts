@@ -202,6 +202,10 @@ export type Atrule = WithClone<
 		}
 >
 
+/**
+ * When `is_important` is true, `important` is the exact text as written
+ * (e.g. "!important", "! IE"); otherwise it is null.
+ */
 export type Declaration = Leaf<
 	typeof DECLARATION,
 	'Declaration',
@@ -210,11 +214,8 @@ export type Declaration = Leaf<
 		readonly property: string
 		/** VALUE node (parse_values=true), RAW node (parse_values=false), or null */
 		readonly value: Value | Raw | null
-		readonly is_important: boolean
-		/** Exact `!important` text as written (e.g. "!important", "! IE"), or null */
-		readonly important: string | null
 		readonly is_browserhack: boolean
-	}
+	} & Toggle<'is_important', 'important', string>
 >
 
 export type SelectorNode =
