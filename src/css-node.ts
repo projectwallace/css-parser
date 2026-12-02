@@ -210,6 +210,7 @@ export type PlainCSSNode = {
 
 	// Flags (only when true)
 	is_important?: boolean
+	important?: string | null
 	is_vendor_prefixed?: boolean
 	is_browserhack?: boolean
 	has_error?: boolean
@@ -286,6 +287,7 @@ const enumerable_properties = [
 	'is_vendor_prefixed',
 	'has_error',
 	'is_important',
+	'important',
 	'left',
 	'right',
 ] as const
@@ -707,6 +709,15 @@ export class CSSNode {
 			return undefined
 		}
 		return this.arena.has_flag(this.index, FLAG_IMPORTANT)
+	}
+
+	// Exact source text of the important annotation ("!important", "! IE"), null if absent
+	get important(): string | null | undefined {
+		if (this.type !== DECLARATION) {
+			return undefined
+		}
+		const range = this.arena.get_important(this.index)
+		return range ? this.source.substring(range[0], range[1]) : null
 	}
 
 	// Check if this declaration has a browser hack prefix

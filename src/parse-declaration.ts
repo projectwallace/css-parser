@@ -1,6 +1,6 @@
 // Declaration Parser - Parses CSS declarations into structured AST nodes
 import { Lexer, type LexerPosition } from './tokenize.ts'
-import { CSSDataArena, DECLARATION, RAW, FLAG_IMPORTANT, FLAG_BROWSERHACK } from './arena.ts'
+import { CSSDataArena, DECLARATION, RAW, FLAG_BROWSERHACK } from './arena.ts'
 import { ValueParser } from './parse-value.ts'
 import {
 	is_vendor_prefixed,
@@ -160,7 +160,8 @@ export class DeclarationParser {
 		let value_end = value_start
 
 		// Parse value (everything until ';' or EOF)
-		let has_important = false
+		let important_start = 0
+		let important_end = 0 // stays 0 unless !important is found
 		let last_end = value_start
 		// Track parenthesis depth to handle semicolons inside functions (e.g., url(data:image/png;base64,...))
 		let paren_depth = 0
@@ -216,12 +217,12 @@ export class DeclarationParser {
 			if (stop_ch === CHAR_EXCLAMATION) {
 				// Mark end of value before !important
 				value_end = lexer.pos
+				important_start = value_end
 				lexer.pos++ // consume '!'
 				// Check if next token is an identifier (doesn't verify it's literally "important")
 				const next_type = lexer.next_token(true) // skip whitespace
 				if (next_type === TOKEN_IDENT) {
-					has_important = true
-					last_end = lexer.token_end
+					last_end = important_end = lexer.token_end
 					lexer.next_token(true) // Advance to next token after "important", skip whitespace
 					break
 				}
@@ -291,9 +292,9 @@ export class DeclarationParser {
 			}
 		}
 
-		// Set !important flag if found
-		if (has_important) {
-			this.arena.set_flag(declaration, FLAG_IMPORTANT)
+		// Set !important flag and record its text range if found
+		if (important_end > 0) {
+			this.arena.set_important(declaration, important_start, important_end)
 		}
 
 		// Set browser hack flag if found
