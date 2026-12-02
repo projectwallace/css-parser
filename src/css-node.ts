@@ -65,15 +65,12 @@ import {
 	CHAR_CARET,
 	CHAR_DOLLAR,
 	CHAR_ASTERISK,
-	CHAR_SEMICOLON,
-	CHAR_FORWARD_SLASH,
 	is_whitespace,
 	is_vendor_prefixed,
 	str_starts_with,
 	str_equals,
 } from './string-utils.ts'
 import { dimension_number_end } from './parse-dimension.ts'
-import { skip_whitespace_and_comments_forward } from './parse-utils.ts'
 import type { AnyNode } from './node-types.ts'
 
 // CSSTree-compatible node type names
@@ -714,31 +711,13 @@ export class CSSNode {
 		return this.arena.has_flag(this.index, FLAG_IMPORTANT)
 	}
 
-	// Exact source text of the important annotation ("!important", "! IE"), null if absent.
-	// Derived lazily from the source: it sits between the value's end and the declaration's end.
+	// Exact source text of the important annotation ("!important", "! IE"), null if absent
 	get important(): string | null | undefined {
 		if (this.type !== DECLARATION) {
 			return undefined
 		}
-		if (!this.arena.has_flag(this.index, FLAG_IMPORTANT)) {
-			return null
-		}
-		const { source } = this
-		const end = this.arena.get_start_offset(this.index) + this.arena.get_length(this.index)
-		const bang = skip_whitespace_and_comments_forward(
-			source,
-			this.arena.get_value_start(this.index) + this.arena.get_value_length(this.index),
-			end,
-		)
-		let i = skip_whitespace_and_comments_forward(source, bang + 1, end)
-		while (i < end) {
-			const ch = source.charCodeAt(i)
-			if (is_whitespace(ch) || ch === CHAR_SEMICOLON || ch === CHAR_FORWARD_SLASH) {
-				break
-			}
-			i++
-		}
-		return source.substring(bang, i)
+		const range = this.arena.get_important(this.index)
+		return range ? this.source.substring(range[0], range[1]) : null
 	}
 
 	// Check if this declaration has a browser hack prefix
