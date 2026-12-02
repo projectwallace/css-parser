@@ -16,7 +16,7 @@
 // All interfaces are erased at compile time — zero bytes in the JS output.
 // Type predicates compile to a single integer comparison each.
 
-import type { CSSNodeType, TypeName, CloneOptions, PlainCSSNode } from './css-node'
+import type { CSSNodeType, TypeName, CloneOptions, PlainCSSNode } from './css-node.ts'
 
 export type { CloneOptions, PlainCSSNode }
 import {
@@ -66,7 +66,7 @@ import {
 	FEATURE_RANGE,
 	AT_RULE_PRELUDE,
 	RATIO,
-} from './arena'
+} from './arena.ts'
 
 // ---------------------------------------------------------------------------
 // Contains only properties that are present and meaningful on EVERY node type.
@@ -124,15 +124,25 @@ type Leaf<Type extends CSSNodeType, Name extends TypeName, Extra = {}> = WithClo
 	CSSNode & Extra & { readonly type: Type; readonly type_name: Name }
 >
 
+/** Array-like child iteration helpers shared by every container type. */
+export interface ChildMethods<T> {
+	/** Much faster than iterating (generator); prefer in hot paths. Return `false` from the callback to stop early. */
+	for_each(callback: (child: T) => void | boolean): void
+	map<R>(callback: (child: T, index: number) => R): R[]
+	filter(predicate: (child: T, index: number) => unknown): T[]
+	reduce(callback: (acc: T, child: T, index: number) => T): T
+	reduce<R>(callback: (acc: R, child: T, index: number) => R, initial: R): R
+	some(predicate: (child: T, index: number) => unknown): boolean
+	every(predicate: (child: T, index: number) => unknown): boolean
+}
+
 /** Mixin for container node types (StyleSheet, Block, SelectorList, …). Leaf nodes never carry children, so they skip this. */
-export interface WithChildren<T = AnyNode> {
+export interface WithChildren<T = AnyNode> extends ChildMethods<T> {
 	readonly has_children: boolean
 	readonly child_count: number
 	readonly children: T[]
 	readonly first_child: T
 	[Symbol.iterator](): Iterator<T>
-	/** Much faster than iterating (generator); prefer in hot paths. Return `false` from the callback to stop early. */
-	for_each(callback: (child: T) => void | boolean): void
 }
 
 /**
@@ -192,6 +202,10 @@ export type Atrule = WithClone<
 		}
 >
 
+/**
+ * When `is_important` is true, `important` is the exact text as written
+ * (e.g. "!important", "! IE"); otherwise it is null.
+ */
 export type Declaration = Leaf<
 	typeof DECLARATION,
 	'Declaration',
@@ -200,9 +214,8 @@ export type Declaration = Leaf<
 		readonly property: string
 		/** VALUE node (parse_values=true), RAW node (parse_values=false), or null */
 		readonly value: Value | Raw | null
-		readonly is_important: boolean
 		readonly is_browserhack: boolean
-	}
+	} & Toggle<'is_important', 'important', string>
 >
 
 export type SelectorNode =
@@ -241,7 +254,8 @@ export type BlockChild = (Raw | Declaration | Atrule | Rule) &
 
 export type Block = WithClone<
 	CSSNode &
-		WithChildren<Raw | Declaration | Atrule | Rule> & {
+		WithChildren<Raw | Declaration | Atrule | Rule> &
+		ChildMethods<BlockChild> & {
 			readonly type: typeof BLOCK
 			readonly type_name: 'Block'
 			readonly is_empty: boolean
@@ -249,7 +263,6 @@ export type Block = WithClone<
 			readonly first_child: BlockChild
 			readonly children: BlockChild[]
 			[Symbol.iterator](): Iterator<BlockChild>
-			for_each(callback: (child: BlockChild) => void | boolean): void
 		}
 >
 

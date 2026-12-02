@@ -5,11 +5,15 @@ import type { Bench } from 'tinybench'
 function mode_latency(samples: ArrayLike<number>, p99: number, bins = 50): number {
 	const min = samples[0]!
 	const width = (p99 - min) / bins
-	if (!(width > 0)) return min
+	if (!(width > 0)) {
+		return min
+	}
 	const counts = Array.from({ length: bins }, () => 0)
 	for (let i = 0; i < samples.length; i++) {
 		const s = samples[i]!
-		if (s > p99) break // samples are sorted
+		if (s > p99) {
+			break
+		} // samples are sorted
 		counts[Math.min(bins - 1, Math.floor((s - min) / width))]!++
 	}
 	return min + (counts.indexOf(Math.max(...counts)) + 0.5) * width

@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'vitest'
-import { parse } from './parse'
-import { parse_selector, parse_selector_list } from './parse-selector'
-import { walk } from './walk'
-import { parse_declaration } from './parse-declaration'
+import { parse } from './parse.ts'
+import { parse_selector } from './parse-selector.ts'
+import { walk } from './walk.ts'
+import { parse_declaration } from './parse-declaration.ts'
 import {
 	DECLARATION,
 	STYLE_RULE,
@@ -17,9 +17,9 @@ import {
 	FUNCTION,
 	ATTRIBUTE_SELECTOR,
 	NTH_OF_SELECTOR,
-} from './arena'
-import { CSSNode, PlainCSSNode } from './css-node'
-import { is_atrule, type AnyNode } from './node-types'
+} from './arena.ts'
+import { CSSNode, PlainCSSNode } from './css-node.ts'
+import { is_atrule, type AnyNode } from './node-types.ts'
 import {
 	Rule,
 	Atrule,
@@ -29,8 +29,7 @@ import {
 	NthOfSelector,
 	PseudoClassSelector,
 	SelectorList,
-	Selector,
-} from './node-types'
+} from './node-types.ts'
 
 describe('CSSNode', () => {
 	describe('iteration', () => {
@@ -52,6 +51,28 @@ describe('CSSNode', () => {
 				return seen.length < 2
 			})
 			expect(seen).toHaveLength(2)
+		})
+
+		test('map, filter, reduce, some, every iterate children', () => {
+			const root = parse('a {} b {} c {}')
+			expect(root.map((c, i) => `${i}:${c.text}`)).toEqual(['0:a {}', '1:b {}', '2:c {}'])
+			expect(root.filter((c, i) => i !== 1).map((c) => c.text)).toEqual(['a {}', 'c {}'])
+			expect(root.reduce((n) => n + 1, 0)).toBe(3)
+			expect(root.reduce((acc, c) => (c.text > acc.text ? c : acc)).text).toBe('c {}')
+			expect(root.some((c) => c.text === 'b {}')).toBe(true)
+			expect(root.some((c) => c.text === 'x')).toBe(false)
+			expect(root.every((c) => c.text.endsWith('{}'))).toBe(true)
+			expect(root.every((c, i) => i < 2)).toBe(false)
+		})
+
+		test('reduce without initial value throws on empty node, other methods handle it', () => {
+			const empty = parse('')
+			expect(() => empty.reduce((a) => a)).toThrow(TypeError)
+			expect(empty.reduce((n) => n + 1, 0)).toBe(0)
+			expect(empty.map((c) => c)).toEqual([])
+			expect(empty.filter(() => true)).toEqual([])
+			expect(empty.some(() => true)).toBe(false)
+			expect(empty.every(() => false)).toBe(true)
 		})
 
 		test('should be iterable with for-of', () => {
@@ -850,7 +871,9 @@ describe('CSSNode', () => {
 				const ast = parse('a:nth-child(2n+1 of .x) {}')
 				let nth_of: PlainCSSNode | undefined
 				walk(ast, (node) => {
-					if (node.type === NTH_OF_SELECTOR) nth_of = node.clone()
+					if (node.type === NTH_OF_SELECTOR) {
+						nth_of = node.clone()
+					}
 				})
 
 				expect(nth_of!.children?.length).toBeGreaterThan(0)
@@ -888,8 +911,9 @@ describe('CSSNode', () => {
 					walked++
 				})
 
-				const count = (node: PlainCSSNode): number =>
-					1 + (node.children ?? []).reduce((sum, child) => sum + count(child), 0)
+				function count(node: PlainCSSNode): number {
+					return 1 + (node.children ?? []).reduce((sum, child) => sum + count(child), 0)
+				}
 
 				expect(count(ast.clone())).toBe(walked)
 			})
@@ -1100,6 +1124,7 @@ describe('CSSNode', () => {
 				const clone = decl.clone()
 
 				expect(clone.is_important).toBe(true)
+				expect(clone.important).toBe('!important')
 			})
 
 			test('is_important is false', () => {
@@ -1346,7 +1371,7 @@ describe('value property - undefined for nodes without a value concept', () => {
 describe('NODE_TYPES namespace', () => {
 	test('should work as alternative to individual imports', async () => {
 		// Import namespace object
-		const { NODE_TYPES } = await import('./constants')
+		const { NODE_TYPES } = await import('./constants.ts')
 
 		const ast = parse('body { color: red; }', { parse_values: false })
 
@@ -1359,7 +1384,7 @@ describe('NODE_TYPES namespace', () => {
 	})
 
 	test('namespace values should match individual constants', async () => {
-		const { NODE_TYPES } = await import('./constants')
+		const { NODE_TYPES } = await import('./constants.ts')
 
 		// Verify they're the same values
 		expect(NODE_TYPES.STYLE_RULE).toBe(STYLE_RULE)
@@ -1369,7 +1394,9 @@ describe('NODE_TYPES namespace', () => {
 	})
 })
 
-const idx = (node: unknown) => (node as CSSNode).__get_index()
+function idx(node: unknown) {
+	return (node as CSSNode).__get_index()
+}
 
 describe('parent and closest', () => {
 	test('parent links every node back to the node it was reached from', () => {
@@ -1393,8 +1420,12 @@ describe('parent and closest', () => {
 		const root = parse('a { color: red } @supports (x: y) { @media (z) { b { top: 0 } } }')
 		const found: Record<string, string | null> = {}
 		walk(root, (node) => {
-			if (node.type === DECLARATION) found[node.property] = node.closest(AT_RULE)?.name ?? null
-			if (node.type === AT_RULE) found['@' + node.name] = node.closest(AT_RULE)?.name ?? null
+			if (node.type === DECLARATION) {
+				found[node.property] = node.closest(AT_RULE)?.name ?? null
+			}
+			if (node.type === AT_RULE) {
+				found['@' + node.name] = node.closest(AT_RULE)?.name ?? null
+			}
 		})
 		// `x` is the declaration inside the @supports prelude
 		expect(found).toEqual({
@@ -1410,7 +1441,9 @@ describe('parent and closest', () => {
 		const root = parse('@supports (x: y) { @media (z) { b { top: 0 } } }')
 		let decl: unknown
 		walk(root, (node) => {
-			if (node.type === DECLARATION && node.property === 'top') decl = node
+			if (node.type === DECLARATION && node.property === 'top') {
+				decl = node
+			}
 		})
 		const top = decl as AnyNode
 		expect(top.closest((n) => is_atrule(n) && n.name === 'supports')?.text).toMatch(/^@supports/)

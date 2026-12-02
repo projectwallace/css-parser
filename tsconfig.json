@@ -8,6 +8,7 @@
 		"skipLibCheck": true,
 		"resolveJsonModule": true,
 		"isolatedModules": true,
+		"allowImportingTsExtensions": true,
 		"declaration": true,
 		"isolatedDeclarations": true,
 		"noEmit": true,

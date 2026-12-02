@@ -19,7 +19,9 @@
 		{
 			"files": ["benchmark/**/*.ts"],
 			"rules": {
-				"no-console": "off"
+				"no-console": "off",
+				// Benchmarks import the built output (`../dist/index.js`) on purpose, to measure what ships. The preset forbids `.js` in relative imports, so the rule is off here.
+				"import/extensions": "off"
 			}
 		}
 	]

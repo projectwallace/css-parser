@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest'
-import { parse_declaration } from './parse-declaration'
-import { DECLARATION, IDENTIFIER, DIMENSION, NUMBER, FUNCTION } from './arena'
-import type { Number, Dimension, Function, Value } from './node-types'
+import { parse_declaration } from './parse-declaration.ts'
+import { DECLARATION, IDENTIFIER, DIMENSION, NUMBER, FUNCTION } from './arena.ts'
+import type { Number, Dimension, Function, Value } from './node-types.ts'
 
 describe('parse_declaration', () => {
 	describe('Location Tracking', () => {
@@ -142,6 +142,35 @@ describe('parse_declaration', () => {
 		test('!important with no spaces', () => {
 			const node = parse_declaration('color: red!important')
 			expect(node.is_important).toBe(true)
+		})
+	})
+
+	describe('important text', () => {
+		test.each([
+			['color: red !important', '!important'],
+			['color: red !important;', '!important'],
+			['color: red!important', '!important'],
+			['color: red ! important', '! important'],
+			['color: red !IMPORTANT', '!IMPORTANT'],
+			['color: red !ie', '!ie'],
+			['color: red !important /* c */;', '!important'],
+			['color: red !important/* c */;', '!important'],
+			['color: red /* ! */ !important', '!important'],
+			['color: red /* c */ ! /* c */ important;', '! /* c */ important'],
+			['color: !important', '!important'],
+		])('%s', (source, expected) => {
+			expect(parse_declaration(source).important).toBe(expected)
+		})
+
+		test('null when not important', () => {
+			expect(parse_declaration('color: red').important).toBeNull()
+			expect(parse_declaration('color: red;').important).toBeNull()
+			expect(parse_declaration('color: red !').important).toBeNull()
+		})
+
+		test('undefined on non-declaration nodes', () => {
+			const value = parse_declaration('color: red !important').first_child!
+			expect((value as { important?: unknown }).important).toBeUndefined()
 		})
 	})
 

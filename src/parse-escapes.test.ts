@@ -1,9 +1,9 @@
 import { test, expect } from 'vitest'
-import { parse } from './parse'
-import { parse_selector } from './parse-selector'
-import { ID_SELECTOR, AT_RULE, DIMENSION, IDENTIFIER } from './constants'
-import { parse_value } from './parse-value'
-import type { Atrule, Dimension } from './node-types'
+import { parse } from './parse.ts'
+import { parse_selector } from './parse-selector.ts'
+import { ID_SELECTOR, AT_RULE, DIMENSION, IDENTIFIER } from './constants.ts'
+import { parse_value } from './parse-value.ts'
+import type { Atrule, Dimension } from './node-types.ts'
 
 test('escaped quote in selector', () => {
 	expect(parse('.a{color:red} .x-\\"{color:red} .b{color:blue}').children.length).toBe(3)

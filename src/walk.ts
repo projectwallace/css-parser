@@ -1,7 +1,7 @@
 // AST walker - depth-first traversal
-import type { AnyNode, CSSNode, Declaration, Selector } from './node-types'
-import { CSSNode as CSSNodeImpl } from './css-node'
-import type { CSSDataArena } from './arena'
+import type { AnyNode, CSSNode, Declaration, Selector } from './node-types.ts'
+import { CSSNode as CSSNodeImpl } from './css-node.ts'
+import type { CSSDataArena } from './arena.ts'
 import {
 	STYLESHEET,
 	STYLE_RULE,
@@ -11,8 +11,8 @@ import {
 	DECLARATION,
 	SELECTOR,
 	VALUE,
-} from './constants'
-import { strip_vendor_prefix } from './string-utils'
+} from './constants.ts'
+import { strip_vendor_prefix } from './string-utils.ts'
 
 // Control flow symbols for walk callbacks
 export const SKIP: unique symbol = Symbol('SKIP')
@@ -40,22 +40,28 @@ function _walk(
 	const node = new CSSNodeImpl(arena, source, index) as unknown as AnyNode
 	const result = callback(node, depth)
 
-	if (result === BREAK) return false
-	if (result === SKIP) return true
+	if (result === BREAK) {
+		return false
+	}
+	if (result === SKIP) {
+		return true
+	}
 
 	const type = arena.get_type(index)
 	const child_depth = type === STYLE_RULE || type === AT_RULE ? depth + 1 : depth
 
 	let child = arena.get_first_child(index)
 	while (child !== 0) {
-		if (!_walk(arena, source, child, callback, child_depth)) return false
+		if (!_walk(arena, source, child, callback, child_depth)) {
+			return false
+		}
 		child = arena.get_next_sibling(child)
 	}
 
 	return true
 }
 
-const NOOP = function () {}
+function NOOP() {}
 
 type WalkEnterLeaveCallback = (node: AnyNode, depth: number) => void | typeof SKIP | typeof BREAK
 
@@ -89,20 +95,26 @@ function _traverse(
 	const node = new CSSNodeImpl(arena, source, index) as unknown as AnyNode
 	const enter_result = enter(node, depth)
 
-	if (enter_result === BREAK) return false
+	if (enter_result === BREAK) {
+		return false
+	}
 
 	if (enter_result !== SKIP) {
 		const type = arena.get_type(index)
 		const child_depth = type === STYLE_RULE || type === AT_RULE ? depth + 1 : depth
 		let child = arena.get_first_child(index)
 		while (child !== 0) {
-			if (!_traverse(arena, source, child, enter, leave, child_depth)) return false
+			if (!_traverse(arena, source, child, enter, leave, child_depth)) {
+				return false
+			}
 			child = arena.get_next_sibling(child)
 		}
 	}
 
 	const leave_result = leave(node, depth)
-	if (leave_result === BREAK) return false
+	if (leave_result === BREAK) {
+		return false
+	}
 
 	return true
 }
@@ -163,14 +175,18 @@ function _walk_declarations(
 	if (type === DECLARATION) {
 		return callback(new CSSNodeImpl(arena, source, index) as unknown as Declaration) !== BREAK
 	}
-	if (type !== STYLESHEET && type !== STYLE_RULE && type !== AT_RULE && type !== BLOCK) return true
+	if (type !== STYLESHEET && type !== STYLE_RULE && type !== AT_RULE && type !== BLOCK) {
+		return true
+	}
 	if (type === AT_RULE && skip_atrules && is_skipped_atrule(arena, source, index, skip_atrules)) {
 		return true
 	}
 
 	let child = arena.get_first_child(index)
 	while (child !== 0) {
-		if (!_walk_declarations(arena, source, child, callback, skip_atrules)) return false
+		if (!_walk_declarations(arena, source, child, callback, skip_atrules)) {
+			return false
+		}
 		child = arena.get_next_sibling(child)
 	}
 	return true
@@ -220,12 +236,20 @@ function _walk_selectors(
 	options: WalkSelectorsOptions,
 ): boolean {
 	const type = arena.get_type(index)
-	if (type === DECLARATION) return true
-	if (type === AT_RULE_PRELUDE && options.skip_atrule_preludes) return true
+	if (type === DECLARATION) {
+		return true
+	}
+	if (type === AT_RULE_PRELUDE && options.skip_atrule_preludes) {
+		return true
+	}
 	if (type === SELECTOR) {
 		const result = callback(new CSSNodeImpl(arena, source, index) as unknown as Selector)
-		if (result === BREAK) return false
-		if (result === SKIP || !options.recursive) return true
+		if (result === BREAK) {
+			return false
+		}
+		if (result === SKIP || !options.recursive) {
+			return true
+		}
 	}
 
 	if (
@@ -238,7 +262,9 @@ function _walk_selectors(
 
 	let child = arena.get_first_child(index)
 	while (child !== 0) {
-		if (!_walk_selectors(arena, source, child, callback, options)) return false
+		if (!_walk_selectors(arena, source, child, callback, options)) {
+			return false
+		}
 		child = arena.get_next_sibling(child)
 	}
 	return true
@@ -257,11 +283,15 @@ export function walk_values(root: CSSNode, callback: WalkCallbackNoDepth): boole
 	if (arena.get_type(value) === DECLARATION) {
 		value = arena.get_first_child(value)
 	}
-	if (value === 0 || arena.get_type(value) !== VALUE) return true
+	if (value === 0 || arena.get_type(value) !== VALUE) {
+		return true
+	}
 
 	let child = arena.get_first_child(value)
 	while (child !== 0) {
-		if (!_walk_value_node(arena, source, child, callback)) return false
+		if (!_walk_value_node(arena, source, child, callback)) {
+			return false
+		}
 		child = arena.get_next_sibling(child)
 	}
 	return true
@@ -276,12 +306,18 @@ function _walk_value_node(
 	callback: WalkCallbackNoDepth,
 ): boolean {
 	const result = callback(new CSSNodeImpl(arena, source, index) as unknown as AnyNode)
-	if (result === BREAK) return false
-	if (result === SKIP) return true
+	if (result === BREAK) {
+		return false
+	}
+	if (result === SKIP) {
+		return true
+	}
 
 	let child = arena.get_first_child(index)
 	while (child !== 0) {
-		if (!_walk_value_node(arena, source, child, callback)) return false
+		if (!_walk_value_node(arena, source, child, callback)) {
+			return false
+		}
 		child = arena.get_next_sibling(child)
 	}
 	return true

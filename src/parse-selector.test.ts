@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { SelectorParser, parse_selector, parse_selector_list } from './parse-selector'
-import { CSSDataArena } from './arena'
-import type { CSSNode } from './css-node'
+import { SelectorParser, parse_selector_list } from './parse-selector.ts'
+import { CSSDataArena } from './arena.ts'
+import type { CSSNode } from './css-node.ts'
 import type {
 	AttributeSelector,
 	ClassSelector,
@@ -15,7 +15,7 @@ import type {
 	TypeSelector,
 	UniversalSelector,
 	WithChildren,
-} from './node-types'
+} from './node-types.ts'
 import {
 	SELECTOR,
 	SELECTOR_LIST,
@@ -33,7 +33,7 @@ import {
 	LANG_SELECTOR,
 	IDENTIFIER,
 	OPERATOR,
-} from './arena'
+} from './arena.ts'
 
 // Helper for low-level testing
 function parseSelectorInternal(selector: string) {
@@ -59,7 +59,9 @@ function getNodeContent(arena: CSSDataArena, source: string, nodeIndex: number):
 
 // Helper to get all children
 function getChildren(arena: CSSDataArena, source: string, nodeIndex: number | null) {
-	if (nodeIndex === null) return []
+	if (nodeIndex === null) {
+		return []
+	}
 	const children: number[] = []
 	let child = arena.get_first_child(nodeIndex)
 	while (child !== 0) {
@@ -590,7 +592,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -610,7 +614,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('.my-class')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -628,7 +634,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('#my-id')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -646,7 +654,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('*')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -663,7 +673,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('&')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -682,7 +694,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div.container')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -704,7 +718,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div#app')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -721,7 +737,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div.foo.bar.baz')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -739,7 +757,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div.container#app')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -758,7 +778,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('a:hover')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -772,7 +794,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('li:nth-child(2n+1)')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -787,7 +811,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('input:focus:valid')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -803,7 +829,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('a:is(.active)')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -834,7 +862,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div:not(.disabled)')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -849,7 +879,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('p::before')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -863,7 +895,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('p:after')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -877,7 +911,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('p::first-line')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -958,7 +994,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('[disabled]')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -976,7 +1014,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('[type="text"]')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -995,7 +1035,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('[class^="btn-"]')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1012,7 +1054,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('input[type="checkbox"]')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1025,7 +1069,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('[   data-test="value"   ]')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const child = arena.get_first_child(selectorWrapper)
@@ -1063,7 +1109,9 @@ describe('Selector Nodes', () => {
 			test('should parse attribute with case-insensitive flag', () => {
 				const root = parse_selector_list('[type="text" i]')
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 				const attr = root.first_child!.first_child! as AttributeSelector
 				expect(attr.type).toBe(ATTRIBUTE_SELECTOR)
 				expect(attr.text).toBe('[type="text" i]')
@@ -1075,7 +1123,9 @@ describe('Selector Nodes', () => {
 				const root = parse_selector_list('[type="text" i]')
 
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 
 				expect(root.type).toBe(SELECTOR_LIST)
 				const selector = root.first_child! as Selector
@@ -1089,7 +1139,9 @@ describe('Selector Nodes', () => {
 			test('should parse attribute with case-sensitive flag', () => {
 				const root = parse_selector_list('[type="text" s]')
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 				const attr = root.first_child!.first_child! as AttributeSelector
 				expect(attr.type).toBe(ATTRIBUTE_SELECTOR)
 				expect(attr.text).toBe('[type="text" s]')
@@ -1100,7 +1152,9 @@ describe('Selector Nodes', () => {
 			test('should parse attribute with uppercase case-insensitive flag', () => {
 				const root = parse_selector_list('[type="text" I]')
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 				const attr = root.first_child!.first_child! as AttributeSelector
 				expect(attr.type).toBe(ATTRIBUTE_SELECTOR)
 				expect(attr.attr_flags).toBe('I')
@@ -1109,7 +1163,9 @@ describe('Selector Nodes', () => {
 			test('should parse attribute with whitespace before flag', () => {
 				const root = parse_selector_list('[type="text"   i]')
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 				const attr = root.first_child!.first_child! as AttributeSelector
 				expect(attr.type).toBe(ATTRIBUTE_SELECTOR)
 				expect(attr.attr_flags).toBe('i')
@@ -1118,7 +1174,9 @@ describe('Selector Nodes', () => {
 			test('should parse attribute without flag', () => {
 				const root = parse_selector_list('[type="text"]')
 				expect(root).not.toBeNull()
-				if (!root) return
+				if (!root) {
+					return
+				}
 				const attr = root.first_child!.first_child! as AttributeSelector
 				expect(attr.type).toBe(ATTRIBUTE_SELECTOR)
 				expect(attr.attr_flags).toBe(null)
@@ -1127,17 +1185,23 @@ describe('Selector Nodes', () => {
 			test('should handle flag with various operators', () => {
 				// Test with ^= operator
 				const root1 = parse_selector_list('[class^="btn" i]')
-				if (!root1) throw new Error('Expected root1')
+				if (!root1) {
+					throw new Error('Expected root1')
+				}
 				expect((root1.first_child!.first_child! as AttributeSelector).attr_flags).toBe('i')
 
 				// Test with $= operator
 				const root2 = parse_selector_list('[class$="btn" s]')
-				if (!root2) throw new Error('Expected root2')
+				if (!root2) {
+					throw new Error('Expected root2')
+				}
 				expect((root2.first_child!.first_child! as AttributeSelector).attr_flags).toBe('s')
 
 				// Test with ~= operator
 				const root3 = parse_selector_list('[class~="active" i]')
-				if (!root3) throw new Error('Expected root3')
+				if (!root3) {
+					throw new Error('Expected root3')
+				}
 				expect((root3.first_child!.first_child! as AttributeSelector).attr_flags).toBe('i')
 			})
 		})
@@ -1147,7 +1211,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1168,7 +1234,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div > p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1187,7 +1255,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('h1 + p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1206,7 +1276,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('h1 ~ p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1337,7 +1409,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div, p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1351,7 +1425,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('h1, h2, h3')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1367,7 +1443,9 @@ describe('Selector Nodes', () => {
 				)
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1452,7 +1530,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode } = parseSelectorInternal('nav > ul > li > a')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1462,7 +1542,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode } = parseSelectorInternal('form input[type="text"]:focus')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should parse without errors
 				expect(arena.get_type(rootNode)).toBeDefined()
@@ -1472,7 +1554,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode } = parseSelectorInternal('.parent .child:hover::before')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				expect(arena.get_type(rootNode)).toBeDefined()
 			})
@@ -1481,7 +1565,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div > .container + p ~ span')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1499,7 +1585,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal(':where(article, section)')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1640,7 +1728,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('&.active')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -1653,7 +1743,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('& span')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -1676,7 +1768,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('& > div')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should have only ONE selector, not two
 				const selectorWrappers = getChildren(arena, source, rootNode)
@@ -1699,7 +1793,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('> a')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should have one selector
 				const selectorWrappers = getChildren(arena, source, rootNode)
@@ -1719,7 +1815,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('+ div')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrappers = getChildren(arena, source, rootNode)
 				expect(selectorWrappers).toHaveLength(1)
@@ -1737,7 +1835,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('~ span')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrappers = getChildren(arena, source, rootNode)
 				expect(selectorWrappers).toHaveLength(1)
@@ -1755,7 +1855,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('> a.link#nav[href]:hover')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrappers = getChildren(arena, source, rootNode)
 				expect(selectorWrappers).toHaveLength(1)
@@ -1781,7 +1883,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('> a, ~ span, + div')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should have three selectors
 				const selectorWrappers = getChildren(arena, source, rootNode)
@@ -1816,7 +1920,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('>   a')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrappers = getChildren(arena, source, rootNode)
 				expect(selectorWrappers).toHaveLength(1)
@@ -1834,7 +1940,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('> div span')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrappers = getChildren(arena, source, rootNode)
 				expect(selectorWrappers).toHaveLength(1)
@@ -2280,7 +2388,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div    p')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should collapse multiple spaces into single combinator
 				const selectorWrapper = arena.get_first_child(rootNode)
@@ -2292,7 +2402,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('div\t\n\tp')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const children = getChildren(arena, source, rootNode)
 				expect(children.length).toBeGreaterThan(0)
@@ -2309,7 +2421,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('.my-class-123')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -2326,7 +2440,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('custom-element')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -2345,7 +2461,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('.block__element--modifier')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Root is NODE_SELECTOR_LIST
 				expect(arena.get_type(rootNode)).toBe(SELECTOR_LIST)
@@ -2362,7 +2480,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('.btn.btn-primary.btn-lg')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -2376,7 +2496,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode } = parseSelectorInternal('table tbody tr:nth-child(odd) td')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				// Should parse without errors
 				expect(arena.get_type(rootNode)).toBeDefined()
@@ -2386,7 +2508,9 @@ describe('Selector Nodes', () => {
 				const { arena, rootNode, source } = parseSelectorInternal('p:nth-of-type(3)')
 
 				expect(rootNode).not.toBeNull()
-				if (!rootNode) return
+				if (!rootNode) {
+					return
+				}
 
 				const selectorWrapper = arena.get_first_child(rootNode)
 				const children = getChildren(arena, source, selectorWrapper)
@@ -2987,13 +3111,17 @@ describe('Selector Nodes', () => {
 		})
 
 		describe('Non-selector pseudo arguments', () => {
-			const args = (css: string) => {
+			function args(css: string) {
 				const pseudo = parse_selector_list(css).first_child?.first_child
 				return kids(pseudo).map((c) => [c.type, c.name])
 			}
-			const ident = (name: string) => [IDENTIFIER, name]
+			function ident(name: string) {
+				return [IDENTIFIER, name]
+			}
 			const comma = [OPERATOR, undefined]
-			const kids = (n: unknown) => [...((n as CSSNode | undefined)?.children ?? [])]
+			function kids(n: unknown) {
+				return [...((n as CSSNode | undefined)?.children ?? [])]
+			}
 
 			test.each([
 				['::highlight(x)', ['x']],
@@ -3160,5 +3288,23 @@ newlines */
 				expect(nthChild?.name).toBe('nth-child')
 			})
 		})
+	})
+})
+
+describe('Pseudo function parentheses', () => {
+	test.each([
+		['a:not([x=")"], .b):hover', ':not([x=")"], .b)'],
+		['a:not(.b /* ) */, .c):hover', ':not(.b /* ) */, .c)'],
+		['a:not(.b\\), .c):hover', ':not(.b\\), .c)'],
+		['a:is(:not(.b), (.c)):hover', ':is(:not(.b), (.c))'],
+	])('finds the matching ) in %s', (source, expected) => {
+		const pseudo = parse_selector_list(source).first_child!.children[1]
+		expect(pseudo.text).toBe(expected)
+		expect(pseudo.next_sibling?.text).toBe(':hover')
+	})
+
+	test('unbalanced pseudo function ends at the end of the selector', () => {
+		const pseudo = parse_selector_list('a:not(.b, .c').first_child!.children[1]
+		expect(pseudo.text).toBe(':not(')
 	})
 })

@@ -1,8 +1,8 @@
 // Value Parser - Parses CSS declaration values into structured AST nodes
-import { CSSDataArena, VALUE } from './arena'
-import { CSSNode } from './css-node'
-import type { Value } from './node-types'
-import { ValueNodeParser } from './value-node-parser'
+import { CSSDataArena, VALUE } from './arena.ts'
+import { CSSNode } from './css-node.ts'
+import type { Value } from './node-types.ts'
+import { ValueNodeParser } from './value-node-parser.ts'
 
 /** @internal */
 export class ValueParser {

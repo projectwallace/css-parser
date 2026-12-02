@@ -1,7 +1,7 @@
 // Declaration Parser - Parses CSS declarations into structured AST nodes
-import { Lexer, type LexerPosition } from './tokenize'
-import { CSSDataArena, DECLARATION, RAW, FLAG_IMPORTANT, FLAG_BROWSERHACK } from './arena'
-import { ValueParser } from './parse-value'
+import { Lexer, type LexerPosition } from './tokenize.ts'
+import { CSSDataArena, DECLARATION, RAW, FLAG_BROWSERHACK } from './arena.ts'
+import { ValueParser } from './parse-value.ts'
 import {
 	is_vendor_prefixed,
 	CHAR_LEFT_BRACE,
@@ -10,7 +10,7 @@ import {
 	CHAR_LEFT_PAREN,
 	CHAR_RIGHT_PAREN,
 	CHAR_EXCLAMATION,
-} from './string-utils'
+} from './string-utils.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_COLON,
@@ -24,13 +24,13 @@ import {
 	TOKEN_HASH,
 	TOKEN_AT_KEYWORD,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 import {
 	skip_whitespace_and_comments_forward,
 	skip_whitespace_and_comments_backward,
-} from './parse-utils'
-import { CSSNode } from './css-node'
-import type { Declaration } from './node-types'
+} from './parse-utils.ts'
+import { CSSNode } from './css-node.ts'
+import type { Declaration } from './node-types.ts'
 
 /** @internal */
 export class DeclarationParser {
@@ -66,41 +66,29 @@ export class DeclarationParser {
 		// Only set when a delimiter prefix is consumed, to fully restore on failure
 		let initial_saved: LexerPosition | null = null
 
+		// The property starts at the current token, or at its prefix token for a delimiter hack
+		// (e.g. `*color`). CRITICAL: capture line/column BEFORE consuming the property token.
+		const prop_start = lexer.token_start
+		const decl_line = lexer.token_line
+		const decl_column = lexer.token_column
+
 		// Check for browser hack prefix (single delimiter/special character before identifier)
 		let has_browser_hack = false
-		let has_delimiter_prefix = false
-		let browser_hack_start = 0
-		let browser_hack_line = 1
-		let browser_hack_column = 1
 
 		// Fast path: TOKEN_IDENT is by far the most common case (regular properties like color, margin, etc.)
 		if (lexer.token_type === TOKEN_IDENT) {
 			const first_char = this.source.charCodeAt(lexer.token_start)
-			if (first_char === 95) {
-				// '_' - underscore prefix is always a browser hack
-				has_browser_hack = true
-				browser_hack_start = lexer.token_start
-				browser_hack_line = lexer.token_line
-				browser_hack_column = lexer.token_column
-			} else if (first_char === 45) {
-				// '-' - hyphen prefix: vendor prefix, custom property, or browser hack
-				if (
-					this.source.charCodeAt(lexer.token_start + 1) !== 45 && // not '--' custom property
-					!is_vendor_prefixed(this.source, lexer.token_start, lexer.token_end)
-				) {
-					has_browser_hack = true
-					browser_hack_start = lexer.token_start
-					browser_hack_line = lexer.token_line
-					browser_hack_column = lexer.token_column
-				}
-			}
-			// else: normal ident start (a-z, A-Z, etc.) - no hack possible, skip all checks
+			// '_' prefix is always a browser hack; '-' prefix is a vendor prefix, custom property
+			// ('--') or browser hack
+			has_browser_hack =
+				first_char === 95 ||
+				(first_char === 45 &&
+					this.source.charCodeAt(lexer.token_start + 1) !== 45 &&
+					!is_vendor_prefixed(this.source, lexer.token_start, lexer.token_end))
+			// else: normal ident start (a-z, A-Z, etc.) - no hack possible
 		} else if (lexer.token_type === TOKEN_AT_KEYWORD || lexer.token_type === TOKEN_HASH) {
 			// Handle @property and #property hacks (tokenized as single tokens)
 			has_browser_hack = true
-			browser_hack_start = lexer.token_start
-			browser_hack_line = lexer.token_line
-			browser_hack_column = lexer.token_column
 		} else if (
 			lexer.token_type === TOKEN_DELIM ||
 			lexer.token_type === TOKEN_LEFT_PAREN ||
@@ -112,15 +100,11 @@ export class DeclarationParser {
 		) {
 			// Browser hacks can use various token types as prefixes (e.g., * hack)
 			const delim_saved = lexer.save_position()
-			browser_hack_start = lexer.token_start
-			browser_hack_line = lexer.token_line
-			browser_hack_column = lexer.token_column
 
 			lexer.next_token(true) // skip whitespace
 
 			if ((lexer.token_type as TokenType) === TOKEN_IDENT) {
 				has_browser_hack = true
-				has_delimiter_prefix = true
 				initial_saved = delim_saved
 			} else {
 				lexer.restore_position(delim_saved)
@@ -136,11 +120,7 @@ export class DeclarationParser {
 			return null
 		}
 
-		const prop_start = has_browser_hack ? browser_hack_start : lexer.token_start
 		const prop_end = lexer.token_end
-		// CRITICAL: Capture line/column BEFORE consuming property token
-		const decl_line = has_browser_hack ? browser_hack_line : lexer.token_line
-		const decl_column = has_browser_hack ? browser_hack_column : lexer.token_column
 
 		// Lookahead: save lexer state before consuming
 		const saved = lexer.save_position_into(this.lookahead_position)
@@ -171,8 +151,7 @@ export class DeclarationParser {
 		)
 
 		// Store property name position (delta = 0 since content starts at same offset as node)
-		this.arena.set_content_start_delta(declaration, 0)
-		this.arena.set_content_length(declaration, prop_end - prop_start)
+		this.arena.set_content(declaration, 0, prop_end - prop_start)
 
 		// Value start (after colon/whitespace) - lexer is positioned at the first, untokenized char.
 		const value_start = lexer.pos
@@ -181,7 +160,8 @@ export class DeclarationParser {
 		let value_end = value_start
 
 		// Parse value (everything until ';' or EOF)
-		let has_important = false
+		let important_start = 0
+		let important_end = 0 // stays 0 unless !important is found
 		let last_end = value_start
 		// Track parenthesis depth to handle semicolons inside functions (e.g., url(data:image/png;base64,...))
 		let paren_depth = 0
@@ -237,12 +217,12 @@ export class DeclarationParser {
 			if (stop_ch === CHAR_EXCLAMATION) {
 				// Mark end of value before !important
 				value_end = lexer.pos
+				important_start = value_end
 				lexer.pos++ // consume '!'
 				// Check if next token is an identifier (doesn't verify it's literally "important")
 				const next_type = lexer.next_token(true) // skip whitespace
 				if (next_type === TOKEN_IDENT) {
-					has_important = true
-					last_end = lexer.token_end
+					last_end = important_end = lexer.token_end
 					lexer.next_token(true) // Advance to next token after "important", skip whitespace
 					break
 				}
@@ -271,8 +251,7 @@ export class DeclarationParser {
 		const trimmed_end = skip_whitespace_and_comments_backward(this.source, value_end, trimmed_start)
 		if (trimmed_start < trimmed_end) {
 			// Store raw value string offsets (for fast string access)
-			this.arena.set_value_start_delta(declaration, trimmed_start - prop_start)
-			this.arena.set_value_length(declaration, trimmed_end - trimmed_start)
+			this.arena.set_value(declaration, trimmed_start - prop_start, trimmed_end - trimmed_start)
 
 			// Parse value into structured nodes (only if enabled)
 			if (this.value_parser) {
@@ -299,8 +278,7 @@ export class DeclarationParser {
 			}
 		} else {
 			// Empty value - set zero-length value field so node.value returns "" instead of null
-			this.arena.set_value_start_delta(declaration, value_start - prop_start)
-			this.arena.set_value_length(declaration, 0)
+			this.arena.set_value(declaration, value_start - prop_start, 0)
 
 			// Create empty VALUE node for consistency
 			if (this.value_parser) {
@@ -314,9 +292,9 @@ export class DeclarationParser {
 			}
 		}
 
-		// Set !important flag if found
-		if (has_important) {
-			this.arena.set_flag(declaration, FLAG_IMPORTANT)
+		// Set !important flag and record its text range if found
+		if (important_end > 0) {
+			this.arena.set_important(declaration, important_start, important_end)
 		}
 
 		// Set browser hack flag if found

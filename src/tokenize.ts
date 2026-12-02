@@ -7,11 +7,25 @@ import {
 	CHAR_WHITESPACE_OR_NEWLINE,
 	CHAR_IDENT,
 	CHAR_IDENT_START,
-} from './char-types'
+} from './char-types.ts'
 
 // Local inline version for hot paths that still need it
 function is_newline(ch: number): boolean {
 	return ch < 128 && (char_types[ch] & CHAR_NEWLINE) !== 0
+}
+
+// True if source[pos] is a digit (false past the end: NaN < 128 is false)
+function is_digit_at(source: string, pos: number): boolean {
+	const ch = source.charCodeAt(pos)
+	return ch < 128 && (char_types[ch] & CHAR_DIGIT) !== 0
+}
+
+// True if the rest of a number follows the sign at source[pos - 1]: a digit, or '.' and a digit
+function is_unsigned_number_at(source: string, pos: number): boolean {
+	return (
+		is_digit_at(source, pos) ||
+		(source.charCodeAt(pos) === CHAR_DOT && is_digit_at(source, pos + 1))
+	)
 }
 import {
 	TOKEN_IDENT,
@@ -39,9 +53,8 @@ import {
 	TOKEN_EOF,
 	TOKEN_UNICODE_RANGE,
 	TOKEN_COMMENT,
-	type Token,
 	type TokenType,
-} from './token-types'
+} from './token-types.ts'
 
 // Character code constants for lexer
 const CHAR_LEFT_BRACE = 0x7b // {
@@ -88,16 +101,24 @@ SKIP_SCAN_INTERESTING[CHAR_CARRIAGE_RETURN] = 1
 SKIP_SCAN_INTERESTING[CHAR_FORM_FEED] = 1
 SKIP_SCAN_INTERESTING[CHAR_BACKSLASH] = 1
 
-// Stop characters skip_to_declaration_stop() reports back: statement/block/paren
-// delimiters plus '!' for !important. The caller (parse-declaration.ts) decides what
-// each one means; this table only flags which are worth stopping for.
-const DECL_VALUE_STOP = new Uint8Array(128)
-DECL_VALUE_STOP[CHAR_SEMICOLON] = 1
-DECL_VALUE_STOP[CHAR_LEFT_BRACE] = 1
-DECL_VALUE_STOP[CHAR_RIGHT_BRACE] = 1
-DECL_VALUE_STOP[CHAR_LEFT_PAREN] = 1
-DECL_VALUE_STOP[CHAR_RIGHT_PAREN] = 1
-DECL_VALUE_STOP[CHAR_EXCLAMATION] = 1
+// Classification for skip_to_declaration_stop(), so an ordinary char costs a single lookup:
+// 0 = ordinary, DECL_SCAN_STOP = a stop character reported back to the caller (statement/block/paren
+// delimiters plus '!' for !important; parse-declaration.ts decides what each one means), and
+// DECL_SCAN_INSPECT = needs a closer look (quotes, comment-starting '/', backslash, newlines).
+const DECL_SCAN_STOP = 1
+const DECL_SCAN_INSPECT = 2
+const DECL_SCAN = new Uint8Array(128)
+for (let i = 0; i < 128; i++) {
+	if (SKIP_SCAN_INTERESTING[i] !== 0) {
+		DECL_SCAN[i] = DECL_SCAN_INSPECT
+	}
+}
+DECL_SCAN[CHAR_SEMICOLON] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_LEFT_BRACE] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_RIGHT_BRACE] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_LEFT_PAREN] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_RIGHT_PAREN] = DECL_SCAN_STOP
+DECL_SCAN[CHAR_EXCLAMATION] = DECL_SCAN_STOP
 
 export interface LexerPosition {
 	pos: number
@@ -175,15 +196,15 @@ export class Lexer {
 		// Outer loop replaces comment recursion: after consuming a comment, continue
 		// to find the actual next token instead of making a recursive call.
 		while (true) {
-			// Inline whitespace skip, hoisted to locals (synced back once) instead of touching
-			// this.pos/_line/_line_offset per char — most runs are plain spaces.
+			// Inline whitespace skip with pos in a local (synced back once); line tracking is only
+			// touched on a newline, so the common no-whitespace case does no extra loads/stores.
 			if (skip_whitespace) {
 				let pos = this.pos
-				let line = this._line
-				let line_offset = this._line_offset
 				while (pos < source_length) {
 					const ch = source.charCodeAt(pos)
-					if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) break
+					if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) {
+						break
+					}
 					pos++
 					if ((char_types[ch] & CHAR_NEWLINE) !== 0) {
 						if (
@@ -193,13 +214,11 @@ export class Lexer {
 						) {
 							pos++
 						}
-						line++
-						line_offset = pos
+						this._line++
+						this._line_offset = pos
 					}
 				}
 				this.pos = pos
-				this._line = line
-				this._line_offset = line_offset
 			}
 
 			if (this.pos >= source_length) {
@@ -301,14 +320,8 @@ export class Lexer {
 					}
 				}
 
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
+				if (is_unsigned_number_at(source, this.pos + 1)) {
 					return this.consume_number(start_line, start_column)
-				}
-				if (next === CHAR_DOT) {
-					const next2 = this.pos + 2 < source_length ? source.charCodeAt(this.pos + 2) : 0
-					if (next2 < 128 && (char_types[next2] & CHAR_DIGIT) !== 0) {
-						return this.consume_number(start_line, start_column)
-					}
 				}
 			}
 
@@ -325,25 +338,13 @@ export class Lexer {
 				return this.consume_number(start_line, start_column)
 			}
 
-			if (ch === CHAR_DOT) {
-				const next = this.pos + 1 < source_length ? source.charCodeAt(this.pos + 1) : 0
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
-					return this.consume_number(start_line, start_column)
-				}
+			if (ch === CHAR_DOT && is_digit_at(source, this.pos + 1)) {
+				return this.consume_number(start_line, start_column)
 			}
 
 			// Plus: could be a signed number like +5 (the hyphen-led case is handled above)
-			if (ch === CHAR_PLUS) {
-				const next = this.pos + 1 < source_length ? source.charCodeAt(this.pos + 1) : 0
-				if (next < 128 && (char_types[next] & CHAR_DIGIT) !== 0) {
-					return this.consume_number(start_line, start_column)
-				}
-				if (next === CHAR_DOT) {
-					const next2 = this.pos + 2 < source_length ? source.charCodeAt(this.pos + 2) : 0
-					if (next2 < 128 && (char_types[next2] & CHAR_DIGIT) !== 0) {
-						return this.consume_number(start_line, start_column)
-					}
-				}
+			if (ch === CHAR_PLUS && is_unsigned_number_at(source, this.pos + 1)) {
+				return this.consume_number(start_line, start_column)
 			}
 
 			// Strings: " or '
@@ -524,14 +525,15 @@ export class Lexer {
 		while (pos < end) {
 			const ch = source.charCodeAt(pos)
 
-			if (ch < 128 && DECL_VALUE_STOP[ch] !== 0) {
-				this.pos = pos
-				return ch
-			}
-
-			if (ch >= 128 || SKIP_SCAN_INTERESTING[ch] === 0) {
+			const kind = ch < 128 ? DECL_SCAN[ch] : 0
+			if (kind === 0) {
 				pos++
 				continue
+			}
+
+			if (kind === DECL_SCAN_STOP) {
+				this.pos = pos
+				return ch
 			}
 
 			if (ch === CHAR_BACKSLASH) {
@@ -576,18 +578,115 @@ export class Lexer {
 		return 0
 	}
 
+	// Fast-forward to the ')' closing an already-open '(' or function call (nesting depth 1),
+	// without tokenizing what's in between: strings, comments and escapes are skipped so a ')'
+	// inside them doesn't count. For callers that find the end of a parenthesized span and
+	// parse its content separately afterward.
+	//
+	// Returns true with this.pos just past the ')' and token_* describing that ')' token, as if
+	// next_token() had just returned it. Returns false if no closing ')' starts before `end`;
+	// then the remainder is tokenized so the lexer ends up exactly as token-by-token scanning
+	// would have left it.
+	skip_to_closing_paren(end: number): boolean {
+		const source = this.source
+		const source_length = source.length
+		const start_pos = this.pos
+		const start_line = this._line
+		const start_line_offset = this._line_offset
+		let pos = start_pos
+		let depth = 1
+
+		while (pos < end) {
+			const ch = source.charCodeAt(pos)
+
+			if (ch === CHAR_LEFT_PAREN) {
+				depth++
+				pos++
+				continue
+			}
+
+			if (ch === CHAR_RIGHT_PAREN) {
+				depth--
+				if (depth === 0) {
+					this.pos = pos + 1
+					this.make_token(TOKEN_RIGHT_PAREN, pos, pos + 1, this._line, pos - this._line_offset + 1)
+					return true
+				}
+				pos++
+				continue
+			}
+
+			if (ch >= 128 || SKIP_SCAN_INTERESTING[ch] === 0) {
+				pos++
+				continue
+			}
+
+			if (ch === CHAR_BACKSLASH) {
+				// Valid escape: the next code point (e.g. a paren) is part of the ident, not special.
+				// A backslash before a newline isn't an escape; let the newline be tracked normally.
+				const next = pos + 1 < source_length ? source.charCodeAt(pos + 1) : 0
+				pos +=
+					next === CHAR_LINE_FEED || next === CHAR_CARRIAGE_RETURN || next === CHAR_FORM_FEED
+						? 1
+						: 2
+				continue
+			}
+
+			if (ch === CHAR_DOUBLE_QUOTE || ch === CHAR_SINGLE_QUOTE) {
+				this.pos = pos
+				this.consume_string(ch, this._line, 1)
+				pos = this.pos
+				continue
+			}
+
+			if (ch === CHAR_FORWARD_SLASH) {
+				if (pos + 1 < source_length && source.charCodeAt(pos + 1) === CHAR_ASTERISK) {
+					this.pos = pos
+					this._skip_comment()
+					pos = this.pos
+				} else {
+					pos++
+				}
+				continue
+			}
+
+			// Newline (LF, CR, or FF) - track line/column even though we're not building tokens
+			pos++
+			if (
+				ch === CHAR_CARRIAGE_RETURN &&
+				pos < source_length &&
+				source.charCodeAt(pos) === CHAR_LINE_FEED
+			) {
+				pos++
+			}
+			this._line++
+			this._line_offset = pos
+		}
+
+		// No closing paren: rewind and tokenize the rest
+		this.pos = start_pos
+		this._line = start_line
+		this._line_offset = start_line_offset
+		while (this.pos < end) {
+			this.next_token(false)
+		}
+		return false
+	}
+
 	consume_whitespace(start_line: number, start_column: number): TokenType {
 		const source = this.source
 		const source_length = source.length
 		const start = this.pos
-		// Hoisted to locals (synced back once), same as next_token's inline skip.
+		// Hoisted to locals (synced back once) instead of touching this.* per char.
 		let pos = start
 		let line = this._line
 		let line_offset = this._line_offset
 		// Inline advance: read ch once, pos++, then track newlines with already-read value
 		while (pos < source_length) {
 			const ch = source.charCodeAt(pos)
-			if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) break
+			if (ch >= 128 || (char_types[ch] & CHAR_WHITESPACE_OR_NEWLINE) === 0) {
+				break
+			}
 			pos++
 			if ((char_types[ch] & CHAR_NEWLINE) !== 0) {
 				if (
@@ -669,7 +768,9 @@ export class Lexer {
 		let count = 0
 		while (count < 6 && this.pos < source_length) {
 			const ch = source.charCodeAt(this.pos)
-			if (!is_hex_digit(ch)) break
+			if (!is_hex_digit(ch)) {
+				break
+			}
 			this.pos++ // hex digits: 0-9, a-f, A-F — never newlines
 			count++
 		}
@@ -710,7 +811,9 @@ export class Lexer {
 		// Integer part — digits are never newlines, use pos++
 		while (pos < source_length) {
 			const ch = source.charCodeAt(pos)
-			if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+			if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+				break
+			}
 			pos++
 		}
 
@@ -721,7 +824,9 @@ export class Lexer {
 				pos++ // . is never a newline
 				while (pos < source_length) {
 					const ch = source.charCodeAt(pos)
-					if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+					if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+						break
+					}
 					pos++ // digits: never newlines
 				}
 			}
@@ -745,7 +850,9 @@ export class Lexer {
 					}
 					while (pos < source_length) {
 						const ch = source.charCodeAt(pos)
-						if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) break
+						if (ch >= 128 || (char_types[ch] & CHAR_DIGIT) === 0) {
+							break
+						}
 						pos++ // digits: never newlines
 					}
 				}
@@ -791,44 +898,53 @@ export class Lexer {
 		while (pos < source_length) {
 			const ch = source.charCodeAt(pos)
 
-			// Handle escape sequences: \ followed by hex digits or any character
-			if (ch === CHAR_BACKSLASH) {
-				this.pos = pos
-				if (this.pos + 1 >= source_length) break
-
-				const next = source.charCodeAt(this.pos + 1)
-
-				if (is_newline(next)) break
-
-				this.pos++ // consume \ — backslash is never a newline
-
-				if (is_hex_digit(next)) {
-					this.pos++ // consume first hex digit — hex digits: never newlines
-					// Consume up to 5 more hex digits (total 6)
-					for (let i = 0; i < 5 && this.pos < source_length; i++) {
-						if (!is_hex_digit(source.charCodeAt(this.pos))) break
-						this.pos++ // hex digits: never newlines
-					}
-					// Consume optional whitespace after hex escape (may be newline)
-					if (this.pos < source_length) {
-						const ws = source.charCodeAt(this.pos)
-						if (ws < 128 && (char_types[ws] & CHAR_WHITESPACE_OR_NEWLINE) !== 0) {
-							this.advance()
-						}
-					}
-				} else {
-					// Escape any other character (not newline, already checked)
-					// Non-newline chars: safe to pos++
-					this.pos++
-				}
-				pos = this.pos
-			} else if (ch >= 0x80 || (char_types[ch] & CHAR_IDENT) !== 0) {
-				// Normal identifier character — ident chars (a-z,A-Z,0-9,-,_) and
-				// non-ASCII code units are never newlines (newlines are 0x0A/0x0D/0x0C)
+			// Normal identifier character (checked first, the overwhelmingly common case) — ident chars
+			// (a-z,A-Z,0-9,-,_) and non-ASCII code units are never newlines (newlines are 0x0A/0x0D/0x0C)
+			if (ch >= 0x80 || (char_types[ch] & CHAR_IDENT) !== 0) {
 				pos++
-			} else {
+				continue
+			}
+
+			// Only an escape sequence (\ followed by hex digits or any character) can continue the ident
+			if (ch !== CHAR_BACKSLASH) {
 				break
 			}
+
+			this.pos = pos
+			if (this.pos + 1 >= source_length) {
+				break
+			}
+
+			const next = source.charCodeAt(this.pos + 1)
+
+			if (is_newline(next)) {
+				break
+			}
+
+			this.pos++ // consume \ — backslash is never a newline
+
+			if (is_hex_digit(next)) {
+				this.pos++ // consume first hex digit — hex digits: never newlines
+				// Consume up to 5 more hex digits (total 6)
+				for (let i = 0; i < 5 && this.pos < source_length; i++) {
+					if (!is_hex_digit(source.charCodeAt(this.pos))) {
+						break
+					}
+					this.pos++ // hex digits: never newlines
+				}
+				// Consume optional whitespace after hex escape (may be newline)
+				if (this.pos < source_length) {
+					const ws = source.charCodeAt(this.pos)
+					if (ws < 128 && (char_types[ws] & CHAR_WHITESPACE_OR_NEWLINE) !== 0) {
+						this.advance()
+					}
+				}
+			} else {
+				// Escape any other character (not newline, already checked)
+				// Non-newline chars: safe to pos++
+				this.pos++
+			}
+			pos = this.pos
 		}
 		this.pos = pos
 
@@ -867,7 +983,9 @@ export class Lexer {
 		while (this.pos < source_length && hex_digits < 6) {
 			const ch = source.charCodeAt(this.pos)
 			if (is_hex_digit(ch)) {
-				if (has_question) break
+				if (has_question) {
+					break
+				}
 				this.pos++
 				hex_digits++
 			} else if (ch === CHAR_QUESTION_MARK) {
@@ -905,8 +1023,6 @@ export class Lexer {
 	}
 
 	consume_at_keyword(start_line: number, start_column: number): TokenType {
-		const source = this.source
-		const source_length = source.length
 		const start = this.pos
 		const pos = this.consume_name(start + 1) // Skip @ — never a newline
 
@@ -923,13 +1039,17 @@ export class Lexer {
 			const ch = source.charCodeAt(pos)
 			if (ch === CHAR_BACKSLASH) {
 				// A backslash at EOF or before a newline is not an escape
-				if (pos + 1 >= source_length || is_newline(source.charCodeAt(pos + 1))) break
+				if (pos + 1 >= source_length || is_newline(source.charCodeAt(pos + 1))) {
+					break
+				}
 				this.pos = pos
 				this.consume_escape()
 				pos = this.pos
 				continue
 			}
-			if (ch < 0x80 && (char_types[ch] & CHAR_IDENT) === 0) break
+			if (ch < 0x80 && (char_types[ch] & CHAR_IDENT) === 0) {
+				break
+			}
 			pos++
 		}
 		return pos
@@ -943,7 +1063,9 @@ export class Lexer {
 		this.pos += 2 // backslash + first escaped char: never newlines
 		if (is_hex_digit(next)) {
 			for (let i = 0; i < 5 && this.pos < source_length; i++) {
-				if (!is_hex_digit(source.charCodeAt(this.pos))) break
+				if (!is_hex_digit(source.charCodeAt(this.pos))) {
+					break
+				}
 				this.pos++
 			}
 			if (this.pos < source_length) {
@@ -956,8 +1078,6 @@ export class Lexer {
 	}
 
 	consume_hash(start_line: number, start_column: number): TokenType {
-		const source = this.source
-		const source_length = source.length
 		const start = this.pos
 		const pos = this.consume_name(start + 1) // Skip # — never a newline
 
@@ -968,7 +1088,9 @@ export class Lexer {
 	advance(count: number = 1): void {
 		// Fast path for advance(1) - most common case
 		if (count === 1) {
-			if (this.pos >= this.source.length) return
+			if (this.pos >= this.source.length) {
+				return
+			}
 
 			const ch = this.source.charCodeAt(this.pos)
 			this.pos++
@@ -991,7 +1113,9 @@ export class Lexer {
 
 		// General case for count > 1
 		for (let i = 0; i < count; i++) {
-			if (this.pos >= this.source.length) break
+			if (this.pos >= this.source.length) {
+				break
+			}
 
 			const ch = this.source.charCodeAt(this.pos)
 			this.pos++
@@ -1015,7 +1139,9 @@ export class Lexer {
 
 	peek(offset: number = 1): number {
 		const index = this.pos + offset
-		if (index >= this.source.length) return 0
+		if (index >= this.source.length) {
+			return 0
+		}
 		return this.source.charCodeAt(index)
 	}
 

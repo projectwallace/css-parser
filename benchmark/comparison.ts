@@ -1,6 +1,7 @@
 // oxlint-disable no-unused-vars
 /// <reference types="node" />
 import { Bench } from 'tinybench'
+// Import from dist (not src) on purpose: we benchmark the built output. Lint rule import/extensions is off for benchmark/ (see .oxlintrc.json).
 import { parse, walk } from '../dist/index.js'
 import * as fs from 'node:fs'
 import * as path from 'node:path'

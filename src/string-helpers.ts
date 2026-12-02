@@ -9,4 +9,4 @@ export {
 	str_equals,
 	str_starts_with,
 	str_index_of,
-} from './string-utils'
+} from './string-utils.ts'

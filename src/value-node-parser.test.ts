@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest'
-import { CSSDataArena } from './arena'
-import { ValueNodeParser } from './value-node-parser'
+import { CSSDataArena } from './arena.ts'
+import { ValueNodeParser } from './value-node-parser.ts'
 
 // Parse `source` as a value chain limited to [0, end) and return the text of each top-level node.
 // Ranges that end inside trailing whitespace, with more source after them, are the case where
@@ -8,7 +8,7 @@ import { ValueNodeParser } from './value-node-parser'
 function chain(source: string, end: number = source.length) {
 	const arena = new CSSDataArena(64)
 	const parser = new ValueNodeParser(arena, source)
-	const texts = (first: number) => {
+	function texts(first: number) {
 		const out: string[] = []
 		for (let node = first; node !== 0; node = arena.get_next_sibling(node)) {
 			const start = arena.get_start_offset(node)

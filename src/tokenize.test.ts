@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest'
-import { Lexer, tokenize } from './tokenize'
-import { is_ident_start } from './char-types'
+import { Lexer, tokenize } from './tokenize.ts'
+import { is_ident_start } from './char-types.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_COMMENT,
@@ -27,7 +27,7 @@ import {
 	TOKEN_DELIM,
 	TOKEN_EOF,
 	type Token,
-} from './token-types'
+} from './token-types.ts'
 
 function next(lexer: Lexer, skip_whitespace: boolean = false): Token {
 	const type = lexer.next_token(skip_whitespace)
@@ -326,7 +326,9 @@ describe('Lexer', () => {
 			const tokens = []
 			while (true) {
 				const t = next(lexer)
-				if (!t || t.type === TOKEN_EOF) break
+				if (!t || t.type === TOKEN_EOF) {
+					break
+				}
 				tokens.push(t)
 			}
 
@@ -379,7 +381,9 @@ describe('Lexer', () => {
 				const tokens = []
 				while (true) {
 					const t = next(lexer)
-					if (!t || t.type === TOKEN_EOF) break
+					if (!t || t.type === TOKEN_EOF) {
+						break
+					}
 					tokens.push(t)
 				}
 
@@ -762,16 +766,25 @@ describe('Lexer', () => {
 
 	describe('first-character classification', () => {
 		// Independent oracle: what the dispatch in next_token must decide from a lone first character
-		const is_letter = (c: number) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
-		const oracle_ident_start = (c: number) => is_letter(c) || c === 0x5f || c >= 0x80
-		const oracle_whitespace = (c: number) =>
-			c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c
-		const oracle_digit = (c: number) => c >= 0x30 && c <= 0x39
+		function is_letter(c: number) {
+			return (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
+		}
+		function oracle_ident_start(c: number) {
+			return is_letter(c) || c === 0x5f || c >= 0x80
+		}
+		function oracle_whitespace(c: number) {
+			return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c
+		}
+		function oracle_digit(c: number) {
+			return c >= 0x30 && c <= 0x39
+		}
 
 		test('is_ident_start matches letters, underscore and non-ASCII for every code unit', () => {
 			const mismatches: string[] = []
 			for (let c = 0; c <= 0xffff; c++) {
-				if (is_ident_start(c) !== oracle_ident_start(c)) mismatches.push(`0x${c.toString(16)}`)
+				if (is_ident_start(c) !== oracle_ident_start(c)) {
+					mismatches.push(`0x${c.toString(16)}`)
+				}
 			}
 			expect(mismatches).toEqual([])
 		})
@@ -800,7 +813,9 @@ describe('Lexer', () => {
 					// Whatever it is, it must cover the whole single character
 					lexer.token_start === 0 &&
 					lexer.token_end === 1
-				if (!ok) mismatches.push(`0x${c.toString(16)} -> type ${type}`)
+				if (!ok) {
+					mismatches.push(`0x${c.toString(16)} -> type ${type}`)
+				}
 			}
 			expect(mismatches).toEqual([])
 		})
@@ -867,5 +882,88 @@ describe('tokenize', () => {
 		let calls = 0
 		tokenize('', () => calls++)
 		expect(calls).toBe(0)
+	})
+})
+
+describe('Lexer.skip_to_closing_paren', () => {
+	// Reference behavior: tokenize one token at a time, tracking paren depth
+	function scan_by_tokens(source: string, start: number, end: number) {
+		const lexer = new Lexer(source)
+		lexer.seek(start, 1, start + 1)
+		let depth = 1
+		let matched = false
+		while (lexer.pos < end && depth > 0) {
+			const type = lexer.next_token(false)
+			if (type === TOKEN_LEFT_PAREN || type === TOKEN_FUNCTION) {
+				depth++
+			} else if (type === TOKEN_RIGHT_PAREN) {
+				depth--
+				if (depth === 0) {
+					matched = true
+					break
+				}
+			}
+		}
+		return { lexer, matched }
+	}
+
+	const inputs = [
+		'a)',
+		'a, b) c',
+		'(a)) b',
+		'not(.a, :is(.b)))',
+		'")" )',
+		"'(' )",
+		'"a\\")" )',
+		'/* ) */ )',
+		'/* ( */ a)',
+		'\\) )',
+		'a\\)b)',
+		'\\31 )',
+		'a\nb\r\nc\rd\fe)',
+		'"line\\\nbreak" )',
+		'"unterminated\n)',
+		'a / b )',
+		'日本語)',
+		'a\\',
+		'a\\\n)',
+		'((a)',
+		'a',
+		'',
+		')',
+	]
+
+	test.each(inputs)('matches token-by-token scanning for %j', (source) => {
+		const expected = scan_by_tokens(source, 0, source.length)
+
+		const lexer = new Lexer(source)
+		const matched = lexer.skip_to_closing_paren(source.length)
+
+		expect(matched).toBe(expected.matched)
+		expect(lexer.pos).toBe(expected.lexer.pos)
+		expect(lexer.line).toBe(expected.lexer.line)
+		expect(lexer.column).toBe(expected.lexer.column)
+		expect(lexer.token_type).toBe(expected.lexer.token_type)
+		expect(lexer.token_start).toBe(expected.lexer.token_start)
+		expect(lexer.token_end).toBe(expected.lexer.token_end)
+		expect(lexer.token_line).toBe(expected.lexer.token_line)
+		expect(lexer.token_column).toBe(expected.lexer.token_column)
+	})
+
+	test('respects the end boundary', () => {
+		const source = 'a, b) c)'
+		const lexer = new Lexer(source)
+		expect(lexer.skip_to_closing_paren(3)).toBe(false)
+		expect(lexer.pos).toBe(3)
+	})
+
+	test('leaves the lexer at the closing paren token', () => {
+		const lexer = new Lexer('x(a, b) c')
+		lexer.seek(2, 1, 3)
+		expect(lexer.skip_to_closing_paren(9)).toBe(true)
+		expect(lexer.token_type).toBe(TOKEN_RIGHT_PAREN)
+		expect(lexer.token_start).toBe(6)
+		expect(lexer.token_end).toBe(7)
+		expect(lexer.pos).toBe(7)
 	})
 })
