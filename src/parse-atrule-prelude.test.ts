@@ -7,6 +7,7 @@ import { CSSNode, type PlainCSSNode } from './css-node.ts'
 import type {
 	Atrule,
 	AtrulePrelude,
+	String as StringNode,
 	Block,
 	ContainerQuery,
 	Declaration,
@@ -2435,11 +2436,13 @@ describe('At-Rule Prelude Nodes', () => {
 				const css = '@import "example.com";'
 				const ast = parse(css, { parse_atrule_preludes: true })
 				const atRule = ast.first_child! as Atrule
-				const str = (atRule.prelude as AtrulePrelude | null)?.children[0]
+				const str = (atRule.prelude as AtrulePrelude | null)?.children[0] as StringNode | undefined
 
 				expect(str?.type).toBe(STRING)
 				expect(str?.type_name).toBe('String')
 				expect(str?.text).toBe('"example.com"')
+				// String node returns the content without quotes
+				expect(str?.value).toBe('example.com')
 			})
 
 			test('should parse with anonymous layer', () => {
@@ -3232,6 +3235,7 @@ describe('parse_atrule_prelude()', () => {
 
 			expect(result.map((n) => n.type)).toEqual([STRING, FUNCTION, FUNCTION, MEDIA_QUERY])
 			expect(result[0].text).toBe("'a.css'")
+			expect((result[0] as StringNode).value).toBe('a.css')
 		})
 
 		test('should parse import with layer', () => {

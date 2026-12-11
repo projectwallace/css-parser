@@ -548,6 +548,12 @@ export class CSSNode {
 			return this.get_content()
 		}
 
+		// String: text without the surrounding quotes (an unterminated string has no closing quote)
+		if (type === STRING) {
+			const closed = text.length > 1 && text.charCodeAt(text.length - 1) === text.charCodeAt(0)
+			return text.slice(1, closed ? -1 : undefined)
+		}
+
 		// Prelude operators (and, or, not, only, to) don't store content in the arena; their text is the value
 		if (type === PRELUDE_OPERATOR) {
 			return text
