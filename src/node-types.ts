@@ -544,9 +544,12 @@ export type AtrulePrelude = WithClone<
 		> & { readonly type: typeof AT_RULE_PRELUDE; readonly type_name: 'AtrulePrelude' }
 >
 
+// A parenthesised group such as `((a: 1) and (b: 2))` is a nested MediaQuery that owns its parentheses
 export type MediaQuery = WithClone<
 	CSSNode &
-		WithChildren<MediaFeature | PreludeOperator | MediaType | FeatureRange | Function> & {
+		WithChildren<
+			MediaFeature | PreludeOperator | MediaType | FeatureRange | Function | MediaQuery
+		> & {
 			readonly type: typeof MEDIA_QUERY
 			readonly type_name: 'MediaQuery'
 		}
@@ -573,9 +576,10 @@ export type MediaType = Leaf<
 	}
 >
 
+// A parenthesised group such as `((a: 1) and (b: 2))` is a nested ContainerQuery that owns its parentheses
 export type ContainerQuery = WithClone<
 	CSSNode &
-		WithChildren<Identifier | MediaFeature | Function | PreludeOperator> & {
+		WithChildren<Identifier | MediaFeature | Function | PreludeOperator | ContainerQuery> & {
 			readonly type: typeof CONTAINER_QUERY
 			readonly type_name: 'ContainerQuery'
 		}
