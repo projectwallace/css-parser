@@ -976,6 +976,7 @@ export function parse_atrule_prelude(at_rule_name: string, prelude: string): Any
 
 	// Parse the entire source as an at-rule prelude
 	const node_indices = prelude_parser.parse_prelude(at_rule_name, 0, prelude.length)
+	arena.link_siblings(node_indices)
 
 	// Wrap each node index in a CSSNode
 	return node_indices.map((index) => new CSSNode(arena, prelude, index) as AnyNode)

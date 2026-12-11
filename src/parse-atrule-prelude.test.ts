@@ -2906,6 +2906,41 @@ describe('parse_atrule_prelude()', () => {
 		})
 	})
 
+	describe('sibling links', () => {
+		test('should link media queries as siblings', () => {
+			const [first, second] = parse_atrule_prelude('media', '(min-width:768px), screen')
+
+			expect(first.has_next).toBe(true)
+			expect(first.next_sibling?.text).toBe('screen')
+			expect(second.has_next).toBe(false)
+			expect(second.next_sibling).toBeNull()
+		})
+
+		test('should link layer names as siblings', () => {
+			const [a, b, c] = parse_atrule_prelude('layer', 'a, b, c')
+
+			expect(a.next_sibling?.text).toBe('b')
+			expect(b.next_sibling?.text).toBe('c')
+			expect(c.has_next).toBe(false)
+		})
+
+		test('should not link a single node', () => {
+			const [only] = parse_atrule_prelude('media', 'screen')
+
+			expect(only.has_next).toBe(false)
+		})
+
+		test('should link the same way parse() does', () => {
+			const prelude = '(min-width:768px), screen'
+			const standalone = parse_atrule_prelude('media', prelude).map((node) => node.has_next)
+			const atrule = parse(`@media ${prelude} {}`).first_child as Atrule
+
+			expect([...(atrule.prelude as AtrulePrelude).children].map((node) => node.has_next)).toEqual(
+				standalone,
+			)
+		})
+	})
+
 	describe('case insensitivity', () => {
 		test('should handle uppercase at-rule name', () => {
 			const result = parse_atrule_prelude('MEDIA', '(min-width: 768px)')
