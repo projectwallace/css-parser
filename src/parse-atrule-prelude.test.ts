@@ -3154,40 +3154,20 @@ describe('parse_atrule_prelude()', () => {
 		})
 	})
 
+	// The signature is not parsed, so it comes back as a single Raw node
 	describe('function', () => {
-		test('should parse function name', () => {
-			const result = parse_atrule_prelude('function', '--transparent(--color, --alpha)')
+		test.each([
+			'--transparent(--color, --alpha)',
+			'--my-func()',
+			'--add(--a <integer>, --b <integer>)',
+			'--clamp-it(--val, --min, --max) returns <number>',
+		])('should return %s as Raw', (prelude) => {
+			const result = parse_atrule_prelude('function', prelude)
 
 			expect(result.length).toBe(1)
-			expect(result[0].type).toBe(IDENTIFIER)
-			expect(result[0].text).toBe('--transparent')
-		})
-
-		test('should parse function name with no parameters', () => {
-			const result = parse_atrule_prelude('function', '--my-func()')
-
-			expect(result.length).toBe(1)
-			expect(result[0].type).toBe(IDENTIFIER)
-			expect(result[0].text).toBe('--my-func')
-		})
-
-		test('should parse function name with type annotations', () => {
-			const result = parse_atrule_prelude('function', '--add(--a <integer>, --b <integer>)')
-
-			expect(result.length).toBe(1)
-			expect(result[0].type).toBe(IDENTIFIER)
-			expect(result[0].text).toBe('--add')
-		})
-
-		test('should parse function name with returns clause', () => {
-			const result = parse_atrule_prelude(
-				'function',
-				'--clamp-it(--val, --min, --max) returns <number>',
-			)
-
-			expect(result.length).toBe(1)
-			expect(result[0].type).toBe(IDENTIFIER)
-			expect(result[0].text).toBe('--clamp-it')
+			expect(result[0].type).toBe(RAW)
+			expect(result[0].text).toBe(prelude)
+			expect([result[0].start, result[0].end]).toEqual([0, prelude.length])
 		})
 	})
 
@@ -3432,15 +3412,6 @@ describe('Raw fallback for incompletely parsed preludes', () => {
 			expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
 			expect((atrule.prelude as AtrulePrelude).first_child!.type).toBe(first_type)
 		})
-	})
-
-	test('@function keeps its name-only Identifier', () => {
-		const atrule = parse('@function --f(--a <length>) returns <length> {}').first_child as Atrule
-		const children = (atrule.prelude as AtrulePrelude).children
-
-		expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
-		expect(children.length).toBe(1)
-		expect(children[0].text).toBe('--f')
 	})
 })
 
@@ -3726,43 +3697,51 @@ and (min-width: 768px) { }`)
 		})
 	})
 
+	// The signature (name, parameters, returns) is not parsed, so the prelude is Raw
 	describe('@function', () => {
-		test('should parse function name as IDENTIFIER', () => {
-			const css =
-				'@function --transparent(--color, --alpha) { result: oklch(from var(--color) l c h / var(--alpha)); }'
-			const ast = parse(css)
-			const atRule = ast.first_child! as Atrule
+		test.each([
+			[
+				'@function --transparent(--color, --alpha) { result: red; }',
+				'--transparent(--color, --alpha)',
+			],
+			['@function --my-func() { result: 42px; }', '--my-func()'],
+			['@function --my-func(--x) { result: var(--x); }', '--my-func(--x)'],
+			[
+				'@function --f(--a <length>, --b: 1px) returns <length> { result: var(--a); }',
+				'--f(--a <length>, --b: 1px) returns <length>',
+			],
+			['@function --f() returns <length> { result: 1px; }', '--f() returns <length>'],
+			['@FUNCTION --f(--a) { result: 1px; }', '--f(--a)'],
+		])('%s has a Raw prelude with the whole signature', (css, signature) => {
+			const atRule = parse(css).first_child as Atrule
 
 			expect(atRule.type).toBe(AT_RULE)
-			expect(atRule.name).toBe('function')
-
-			const children = (atRule.prelude as AtrulePrelude | null)?.children
-			expect(children?.length).toBe(1)
-			expect(children?.[0].type).toBe(IDENTIFIER)
-			expect(children?.[0].text).toBe('--transparent')
+			expect(atRule.has_prelude).toBe(true)
+			expect(atRule.prelude!.type).toBe(RAW)
+			expect(atRule.prelude!.text).toBe(signature)
+			expect(atRule.prelude!.start).toBe(css.indexOf(signature))
+			expect(atRule.prelude!.end).toBe(css.indexOf(signature) + signature.length)
 		})
 
-		test('should parse function with no parameters', () => {
-			const css = '@function --my-func() { result: 42px; }'
-			const ast = parse(css)
-			const atRule = ast.first_child! as Atrule
+		test('should keep parsing the block', () => {
+			const atRule = parse('@function --f(--a) { --b: 1px; result: var(--a); }')
+				.first_child as Atrule
+			const declarations = atRule.block!.children as Declaration[]
 
-			const children = (atRule.prelude as AtrulePrelude | null)?.children || []
-			expect(children.length).toBe(1)
-			expect(children[0].type).toBe(IDENTIFIER)
-			expect(children[0].text).toBe('--my-func')
+			expect(declarations.map((d) => d.property)).toEqual(['--b', 'result'])
 		})
 
-		test('should parse function name location', () => {
-			const css = '@function --my-func(--x) { result: var(--x); }'
-			const ast = parse(css)
-			const atRule = ast.first_child! as Atrule
-			const ident = atRule.prelude!.first_child!
+		test('should keep every @function in a stylesheet', () => {
+			const root = parse('@function --a() { result: red; }\n@function --b(--x) { result: blue; }')
 
-			// '@function ' = 10 chars, so name starts at offset 10
-			expect(ident.start).toBe(10)
-			expect(ident.text).toBe('--my-func')
-			expect(ident.length).toBe(9)
+			expect(root.children.map((c) => (c as Atrule).prelude!.text)).toEqual(['--a()', '--b(--x)'])
+		})
+
+		test('should have no prelude without a signature', () => {
+			const atRule = parse('@function { result: red; }').first_child as Atrule
+
+			expect(atRule.has_prelude).toBe(false)
+			expect(atRule.prelude).toBeNull()
 		})
 	})
 })
