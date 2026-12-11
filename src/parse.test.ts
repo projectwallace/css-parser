@@ -2898,6 +2898,14 @@ describe('Core Nodes', () => {
 			// Nothing parses at all
 			['!x {}', '!x'],
 			[')a {}', ')a'],
+			// Text lost inside a pseudo-class argument
+			['a:is(b:1) {}', 'a:is(b:1)'],
+			['a:not(b:1) {}', 'a:not(b:1)'],
+			[':where(a:1, b) {}', ':where(a:1, b)'],
+			['a:has(> b:1) {}', 'a:has(> b:1)'],
+			['a:nth-child(2n of b:1) {}', 'a:nth-child(2n of b:1)'],
+			['a:is(:) {}', 'a:is(:)'],
+			['a:is(b:not(c:1)) {}', 'a:is(b:not(c:1))'],
 		])('%s keeps the whole selector as Raw', (css, selector) => {
 			const rule = parse(css).first_child as Rule
 
@@ -2939,6 +2947,14 @@ describe('Core Nodes', () => {
 			'.a.b#c {}',
 			'a:nth-child(2n+1 of .b) {}',
 			'a > b + c ~ d {}',
+			// Valid nested selector lists, including forgiving ones
+			'a:is(b:not(c)) {}',
+			'a:has(> b) {}',
+			'a:nth-child(2n of .b, .c) {}',
+			'a:is(b,) {}',
+			'a:is(,b) {}',
+			'a:is(b, , c) {}',
+			':is() {}',
 		])('%s stays a SelectorList', (css) => {
 			const rule = parse(css).first_child as Rule
 

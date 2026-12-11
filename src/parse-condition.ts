@@ -543,7 +543,8 @@ export class ConditionParser {
 				this.lexer.line,
 				this.lexer.column,
 			)
-			if (selector_list !== null) {
+			// A list that stops early would lose text; the function's value still holds it all
+			if (selector_list !== null && this.selector_parser.complete) {
 				this.arena.set_first_child(func_node, selector_list)
 			}
 		}

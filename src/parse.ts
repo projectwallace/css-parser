@@ -360,8 +360,8 @@ export class Parser {
 				selector_line,
 				selector_column,
 			)
-			// A list that stops before the end of the prelude (`a:1`) would silently drop the rest
-			if (selector !== null && this.selector_list_end(selector) >= last_end) {
+			// A list that stops before the end of the prelude (`a:1`, `a:is(b:1)`) would silently drop the rest
+			if (selector !== null && this.selector_parser.complete) {
 				return selector
 			}
 		}
@@ -375,13 +375,6 @@ export class Parser {
 			selector_column,
 		)
 		return selector_node
-	}
-
-	// Where the last selector of a SelectorList ends (the list's own length is unreliable
-	// when the parser stopped early)
-	private selector_list_end(list: number): number {
-		const last = this.arena.get_last_sibling(this.arena.get_first_child(list))
-		return this.arena.get_start_offset(last) + this.arena.get_length(last)
 	}
 
 	// Parse a declaration: property: value;

@@ -1017,6 +1017,8 @@ export class AtRulePreludeParser {
 	// e.g. @scope (.parent) to (.child) { }
 	private parse_scope_prelude(): number[] {
 		const nodes: number[] = []
+		// A selector that can't be fully parsed would lose text, so then nothing is returned
+		let has_invalid_selector = false
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
@@ -1061,6 +1063,9 @@ export class AtRulePreludeParser {
 						column,
 						false,
 					)
+					if (!this.selector_parser.complete) {
+						has_invalid_selector = true
+					}
 					if (selector_list !== null) {
 						this.arena.set_first_child(scope_node, selector_list)
 					}
@@ -1078,7 +1083,7 @@ export class AtRulePreludeParser {
 			}
 		}
 
-		return nodes
+		return has_invalid_selector ? [] : nodes
 	}
 
 	// Parse @custom-media prelude: --name <media-condition>

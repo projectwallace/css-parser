@@ -73,6 +73,14 @@ export class SelectorParser {
 	private source: string
 	private selector_end: number
 	private anplusb_parser: ANplusBParser
+	// How many selector lists the parser is inside of (pseudo-class arguments, `of <selector>`)
+	private nested = 0
+	/**
+	 * False when the last `parse_selector()` left text of its range unparsed, in the selector or
+	 * in any selector nested in it (`a:1`, `a:is(b:1)`). The returned list then holds only what
+	 * was parsed, so callers that must not lose text fall back to Raw.
+	 */
+	complete = true
 
 	constructor(arena: CSSDataArena, source: string) {
 		this.arena = arena
@@ -90,6 +98,18 @@ export class SelectorParser {
 		line: number = 1,
 		column: number = 1,
 		allow_relative: boolean = true,
+	): number | null {
+		this.complete = true
+		return this.parse_range(start, end, line, column, allow_relative)
+	}
+
+	// parse_selector() without resetting `complete`, for selector lists nested in the current one
+	private parse_range(
+		start: number,
+		end: number,
+		line: number,
+		column: number,
+		allow_relative: boolean,
 	): number | null {
 		this.selector_end = end
 
@@ -157,6 +177,30 @@ export class SelectorParser {
 			} else {
 				// No more selectors
 				break
+			}
+		}
+
+		// Text left after the last selector (`:1` in `a:1`) was not parsed. A nested list may end
+		// in commas: `:is(a,)` is a valid forgiving selector list
+		if (this.complete) {
+			let range_end = skip_whitespace_and_comments_backward(
+				this.source,
+				this.selector_end,
+				list_start,
+			)
+			while (
+				this.nested > 0 &&
+				range_end > list_start &&
+				this.source.charCodeAt(range_end - 1) === CHAR_COMMA
+			) {
+				range_end = skip_whitespace_and_comments_backward(this.source, range_end - 1, list_start)
+			}
+			const parsed_end =
+				last_selector === 0
+					? list_start
+					: this.arena.get_start_offset(last_selector) + this.arena.get_length(last_selector)
+			if (parsed_end < range_end) {
+				this.complete = false
 			}
 		}
 
@@ -805,13 +849,15 @@ export class SelectorParser {
 				// Recursively parse the content as a selector
 				// Only :has() accepts relative selectors (starting with combinator)
 				const allow_relative = str_equals_range(this.source, func_name_start, func_name_end, 'has')
-				const child_selector = this.parse_selector(
+				this.nested++
+				const child_selector = this.parse_range(
 					content_start,
 					content_end,
 					this.lexer.line,
 					this.lexer.column,
 					allow_relative,
 				)
+				this.nested--
 
 				// Restore lexer state and selector_end
 				this.selector_end = saved_selector_end
@@ -1046,7 +1092,9 @@ export class SelectorParser {
 		// Parse selector list
 		this.selector_end = end
 		this.lexer.pos = selector_start
+		this.nested++
 		const selector_list = this.parse_selector_list()
+		this.nested--
 
 		// Restore state
 		this.selector_end = saved_selector_end
