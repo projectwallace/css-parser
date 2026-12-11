@@ -2286,15 +2286,15 @@ describe('At-Rule Prelude Nodes', () => {
 					expect(() => scope('(   )')).not.toThrow()
 				})
 
-				test('invalid selector content does not throw and keeps value', () => {
+				test('invalid selector content does not throw and is kept as Raw', () => {
 					for (const content of ['> .a', '.a,', ',', '!!!', '.a {']) {
 						let nodes: any[] = []
 						expect(() => {
 							nodes = scope(`(${content})`)
 						}).not.toThrow()
 						expect(nodes.length).toBe(1)
-						expect(nodes[0].type).toBe(PRELUDE_SELECTORLIST)
-						expect((nodes[0] as PreludeSelectorList).value).toBe(content.trim())
+						expect(nodes[0].type).toBe(RAW)
+						expect(nodes[0].text).toBe(`(${content})`)
 					}
 				})
 
@@ -3441,6 +3441,83 @@ describe('Raw fallback for incompletely parsed preludes', () => {
 		expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
 		expect(children.length).toBe(1)
 		expect(children[0].text).toBe('--f')
+	})
+})
+
+describe('Invalid selectors in at-rule preludes', () => {
+	describe('@scope', () => {
+		describe.each([
+			['@scope (a:1) {}', '(a:1)'],
+			['@scope (a:1) to (b:2) {}', '(a:1) to (b:2)'],
+			['@scope (a) to (b:2) {}', '(a) to (b:2)'],
+			['@scope (a:is(b:1)) {}', '(a:is(b:1))'],
+			['@scope (:) {}', '(:)'],
+		])('%s', (css, prelude_text) => {
+			test('parse() keeps the whole prelude as Raw', () => {
+				const atrule = parse(css).first_child as Atrule
+
+				expect(atrule.prelude!.type).toBe(RAW)
+				expect(atrule.prelude!.text).toBe(prelude_text)
+				expect(atrule.block!.type).toBe(BLOCK)
+			})
+
+			test('parse_atrule_prelude() returns that Raw', () => {
+				const result = parse_atrule_prelude('scope', prelude_text)
+
+				expect(result.length).toBe(1)
+				expect(result[0].type).toBe(RAW)
+				expect(result[0].text).toBe(prelude_text)
+			})
+		})
+
+		test.each([
+			['@scope (.a) {}', 1],
+			['@scope (.a) to (.b) {}', 3],
+			['@scope (a:is(b, c)) to (d:not(.e)) {}', 3],
+			['@scope (a:is(b,)) {}', 1],
+			['@scope () {}', 1],
+		])('%s stays structured', (css, child_count) => {
+			const atrule = parse(css).first_child as Atrule
+
+			expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
+			expect((atrule.prelude as AtrulePrelude).children.length).toBe(child_count)
+		})
+	})
+
+	describe('selector()', () => {
+		test.each([
+			['@supports selector(a:1) {}', 'a:1'],
+			['@supports selector(a:is(b:1)) {}', 'a:is(b:1)'],
+			['@supports selector(:has(> a:1)) {}', ':has(> a:1)'],
+		])('%s keeps the argument text without a truncated list', (css, argument) => {
+			const atrule = parse(css).first_child as Atrule
+			const fn = (atrule.prelude as AtrulePrelude).first_child as Function
+
+			expect(fn.type).toBe(FUNCTION)
+			expect(fn.value).toBe(argument)
+			expect(fn.has_children).toBe(false)
+		})
+
+		test.each([
+			['@supports selector(a > b) {}', 'a > b'],
+			['@supports selector(a:is(b, c)) {}', 'a:is(b, c)'],
+			['@supports selector(:has(> a)) {}', ':has(> a)'],
+		])('%s still deep-parses the argument', (css, argument) => {
+			const atrule = parse(css).first_child as Atrule
+			const fn = (atrule.prelude as AtrulePrelude).first_child as Function
+
+			expect(fn.children.length).toBe(1)
+			expect(fn.first_child!.type).toBe(SELECTOR_LIST)
+			expect(fn.first_child!.text).toBe(argument)
+		})
+
+		test('should not let one invalid selector() hide the next', () => {
+			const atrule = parse('@supports selector(a:1) and selector(b > c) {}').first_child as Atrule
+			const [first, , second] = (atrule.prelude as AtrulePrelude).children as Function[]
+
+			expect(first.has_children).toBe(false)
+			expect(second.first_child!.type).toBe(SELECTOR_LIST)
+		})
 	})
 })
 

@@ -3308,3 +3308,73 @@ describe('Pseudo function parentheses', () => {
 		expect(pseudo.text).toBe(':not(')
 	})
 })
+
+describe('SelectorParser completeness', () => {
+	// `complete` is false when text of the range was left unparsed, at any depth
+	function is_complete(selector: string): boolean {
+		const parser = new SelectorParser(new CSSDataArena(256), selector)
+		parser.parse_selector(0, selector.length)
+		return parser.complete
+	}
+
+	test.each([
+		'',
+		'   ',
+		'a',
+		' a ',
+		'a /* c */',
+		'a, b',
+		'a:hover',
+		'a::before',
+		'a > b + c ~ d',
+		'a:not(.b) > c',
+		'a:is(b, c)',
+		':is()',
+		':is( )',
+		'a:has(> b)',
+		'a:nth-child(2n of .b, .c)',
+		'a:is(b:not(c))',
+		// Forgiving selector lists
+		'a:is(b,)',
+		'a:is(,b)',
+		'a:is(b, , c)',
+	])('%j is complete', (selector) => {
+		expect(is_complete(selector)).toBe(true)
+	})
+
+	test.each([
+		'a:1',
+		'a:',
+		'a::',
+		'a,',
+		'!x',
+		// Nested lists
+		'a:is(b:1)',
+		'a:not(b:1)',
+		':where(a:1, b)',
+		'a:has(> b:1)',
+		'a:nth-child(2n of b:1)',
+		'a:is(:)',
+		'a:is(b:not(c:1))',
+		'a:is(b:is(c:is(d:1)))',
+	])('%j is incomplete', (selector) => {
+		expect(is_complete(selector)).toBe(false)
+	})
+
+	test('should be true again on the next complete parse', () => {
+		const parser = new SelectorParser(new CSSDataArena(256), 'a:is(b:1), c')
+
+		parser.parse_selector(0, 12)
+		expect(parser.complete).toBe(false)
+
+		parser.parse_selector(11, 12)
+		expect(parser.complete).toBe(true)
+	})
+
+	test('should keep the partial list for a caller that ignores the flag', () => {
+		const list = parse_selector_list('a:is(b:1)')
+
+		expect(list.text).toBe('a:is(b:1)')
+		expect(list.first_child!.first_child!.text).toBe('a')
+	})
+})
