@@ -540,6 +540,8 @@ export type AtrulePrelude = WithClone<
 			| Function
 			// `@page`, `@keyframes`, `@property`, etc. (parse_identifier())
 			| Identifier
+			// `@page :first, :left` page selector list (a lone `@page name` is an Identifier)
+			| SelectorList
 			// `@charset` (parse_charset_prelude())
 			| String
 		> & { readonly type: typeof AT_RULE_PRELUDE; readonly type_name: 'AtrulePrelude' }
