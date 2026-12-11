@@ -278,6 +278,16 @@ describe('CSSNode', () => {
 			expect(rule.prelude?.type_name).toBe('SelectorList')
 		})
 
+		test('should return false for style rules without a selector', () => {
+			const rule = parse('{ color: red; }').first_child! as Rule
+
+			expect(rule.type).toBe(STYLE_RULE)
+			expect(rule.has_prelude).toBe(false)
+			expect(rule.prelude).toBe(null)
+			expect(rule.has_block).toBe(true)
+			expect(rule.block?.text).toBe(' color: red; ')
+		})
+
 		test('should work for other node types that use value field', () => {
 			const source = 'body { color: red; }'
 			const root = parse(source, { parse_values: false })

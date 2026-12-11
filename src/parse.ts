@@ -333,7 +333,8 @@ export class Parser {
 
 	// Parse a selector (everything before '{')
 	private parse_selector(): number | null {
-		if (this.is_eof()) {
+		// `{ … }` with nothing before the brace: the rule has no selector
+		if (this.is_eof() || this.peek_type() === TOKEN_LEFT_BRACE) {
 			return null
 		}
 
