@@ -34,6 +34,8 @@ import {
 	is_and_or_not_range,
 	strip_vendor_prefix,
 	CHAR_PERIOD,
+	CHAR_COMMA,
+	CHAR_COLON,
 	CHAR_LESS_THAN,
 	CHAR_GREATER_THAN,
 } from './string-utils.ts'
@@ -94,14 +96,56 @@ export class AtRulePreludeParser {
 		// Position lexer at prelude start
 		this.lexer.seek(start, line, column)
 
-		return this.parse_prelude_dispatch(at_rule_name)
+		// Strip vendor prefix to treat @-webkit-keyframes same as @keyframes
+		const normalized_name = strip_vendor_prefix(at_rule_name).toLowerCase()
+		const nodes = this.parse_prelude_dispatch(normalized_name)
+
+		// Text no node covers means the parser stopped early. Return nothing so the caller keeps
+		// the whole prelude as Raw rather than a tree that silently drops the rest.
+		// @function only parses its name; its parameters and return type are left unparsed on purpose.
+		if (normalized_name !== 'function') {
+			// @property's ':' before the initial value sits between its nodes
+			const separators = normalized_name === 'property' ? [CHAR_COMMA, CHAR_COLON] : [CHAR_COMMA]
+			if (!this.covers_prelude(nodes, start, end, separators)) {
+				return []
+			}
+		}
+
+		return nodes
+	}
+
+	// True if every part of [start, end) outside the nodes is whitespace, comments or separators
+	private covers_prelude(
+		nodes: number[],
+		start: number,
+		end: number,
+		separators: number[],
+	): boolean {
+		let pos = start
+		for (const node of nodes) {
+			if (!this.is_separator_only(pos, this.arena.get_start_offset(node), separators)) {
+				return false
+			}
+			pos = Math.max(pos, this.arena.get_start_offset(node) + this.arena.get_length(node))
+		}
+		return this.is_separator_only(pos, end, separators)
+	}
+
+	private is_separator_only(start: number, end: number, separators: number[]): boolean {
+		let pos = start
+		while (pos < end) {
+			pos = skip_whitespace_and_comments_forward(this.source, pos, end)
+			if (pos < end && separators.includes(this.source.charCodeAt(pos))) {
+				pos++
+			} else {
+				break
+			}
+		}
+		return pos >= end
 	}
 
 	// Dispatch to appropriate parser based on at-rule type
-	private parse_prelude_dispatch(at_rule_name: string): number[] {
-		// Strip vendor prefix to treat @-webkit-keyframes same as @keyframes
-		const normalized_name = strip_vendor_prefix(at_rule_name).toLowerCase()
-
+	private parse_prelude_dispatch(normalized_name: string): number[] {
 		switch (normalized_name) {
 			case 'media':
 				return this.parse_media_query_list()
