@@ -546,7 +546,7 @@ export type AtrulePrelude = WithClone<
 
 export type MediaQuery = WithClone<
 	CSSNode &
-		WithChildren<MediaFeature | PreludeOperator | MediaType | FeatureRange> & {
+		WithChildren<MediaFeature | PreludeOperator | MediaType | FeatureRange | Function> & {
 			readonly type: typeof MEDIA_QUERY
 			readonly type_name: 'MediaQuery'
 		}
