@@ -3809,10 +3809,19 @@ describe('unmatched parentheses performance', () => {
 	test.each(['media', 'container'])(
 		'@%s with many unclosed groups after features parses in linear time',
 		(name) => {
-			const css = `@${name} ${'(a:1) and ('.repeat(8_000)}{}`
-			const start = performance.now()
-			parse(css)
-			expect(performance.now() - start).toBeLessThan(1000)
+			// Compare two input sizes instead of an absolute time: linear growth gives ~4x, quadratic ~16x
+			function time(n: number) {
+				const css = `@${name} ${'(a:1) and ('.repeat(n)}{}`
+				let best = Infinity
+				for (let i = 0; i < 3; i++) {
+					const start = performance.now()
+					parse(css)
+					best = Math.min(best, performance.now() - start)
+				}
+				return best
+			}
+			time(1_000) // warm up
+			expect(time(16_000) / time(4_000)).toBeLessThan(8)
 		},
 	)
 
