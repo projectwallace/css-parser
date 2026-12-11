@@ -48,6 +48,7 @@ import {
 	VALUE,
 	RATIO,
 	RAW,
+	AT_RULE_PRELUDE,
 } from './arena.ts'
 
 describe('At-Rule Prelude Nodes', () => {
@@ -2759,9 +2760,10 @@ describe('parse_atrule_prelude()', () => {
 		})
 
 		test('should not glue a dot separated by whitespace onto the layer name', () => {
+			// The stray dot is not a valid layer name, so nothing is dropped silently
 			const result = parse_atrule_prelude('layer', 'a. b')
 
-			expect(result.map((n) => n.text)).toEqual(['a', 'b'])
+			expect(result.map((n) => [n.type, n.text])).toEqual([[RAW, 'a. b']])
 		})
 	})
 
@@ -3008,6 +3010,77 @@ describe('parse_atrule_prelude()', () => {
 
 			expect(result.length).toBeGreaterThan(0)
 		})
+	})
+})
+
+describe('Raw fallback for incompletely parsed preludes', () => {
+	describe.each([
+		['@font-feature-values Font One {}', 'font-feature-values', 'Font One'],
+		['@scope (.a)to(.b) {}', 'scope', '(.a)to(.b)'],
+		['@scope (.a) to (.b) extra {}', 'scope', '(.a) to (.b) extra'],
+		['@page wide:first {}', 'page', 'wide:first'],
+		['@counter-style a b {}', 'counter-style', 'a b'],
+		['@keyframes a b {}', 'keyframes', 'a b'],
+		['@property --a --b {}', 'property', '--a --b'],
+		['@namespace svg url(http://a) extra;', 'namespace', 'svg url(http://a) extra'],
+		['@supports (a: 1) foo {}', 'supports', '(a: 1) foo'],
+	])('%s', (css, name, prelude_text) => {
+		test('parse() keeps the whole prelude as Raw', () => {
+			const atrule = parse(css).first_child as Atrule
+
+			expect(atrule.prelude!.type).toBe(RAW)
+			expect(atrule.prelude!.text).toBe(prelude_text)
+		})
+
+		test('parse_atrule_prelude() returns that Raw', () => {
+			const result = parse_atrule_prelude(name, prelude_text)
+
+			expect(result.length).toBe(1)
+			expect(result[0].type).toBe(RAW)
+			expect(result[0].text).toBe(prelude_text)
+		})
+	})
+
+	test('Raw prelude spans the prelude exactly', () => {
+		const atrule = parse('@font-feature-values  Font One  {}').first_child as Atrule
+
+		expect(atrule.prelude!.start).toBe(22)
+		expect(atrule.prelude!.end).toBe(30)
+	})
+
+	describe.each([
+		['@media screen, print {}', MEDIA_QUERY],
+		['@media (min-width: 1px) and (max-width: 2px) {}', MEDIA_QUERY],
+		['@media screen, /* c */ print /* c */ {}', MEDIA_QUERY],
+		['@container name (min-width: 1px) {}', CONTAINER_QUERY],
+		['@supports (a: 1) and (b: 2) {}', SUPPORTS_QUERY],
+		['@layer a, b {}', LAYER_NAME],
+		['@import url("a.css") layer(base) supports(display: grid) screen and (min-width: 1px);', URL],
+		['@namespace svg url(http://a);', IDENTIFIER],
+		['@scope (.a) to (.b) {}', PRELUDE_SELECTORLIST],
+		['@scope (.a) {}', PRELUDE_SELECTORLIST],
+		['@keyframes foo /* c */ {}', IDENTIFIER],
+		['@property --a, --b {}', IDENTIFIER],
+		['@page wide {}', IDENTIFIER],
+		['@font-feature-values Gentium {}', IDENTIFIER],
+		['@counter-style foo {}', IDENTIFIER],
+		['@custom-media --small (max-width: 30em);', IDENTIFIER],
+	])('structured prelude stays structured: %s', (css, first_type) => {
+		test('is not Raw', () => {
+			const atrule = parse(css).first_child as Atrule
+
+			expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
+			expect((atrule.prelude as AtrulePrelude).first_child!.type).toBe(first_type)
+		})
+	})
+
+	test('@function keeps its name-only Identifier', () => {
+		const atrule = parse('@function --f(--a <length>) returns <length> {}').first_child as Atrule
+		const children = (atrule.prelude as AtrulePrelude).children
+
+		expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
+		expect(children.length).toBe(1)
+		expect(children[0].text).toBe('--f')
 	})
 })
 
@@ -3267,14 +3340,21 @@ describe('unmatched parentheses performance', () => {
 	})
 
 	test('a matched feature after unclosed "(" is still parsed', () => {
-		const ast = parse('@media ((min-width: 100px) {}')
+		const [query] = parse_atrule_prelude('media', '((min-width: 100px)')
 		const features: string[] = []
-		walk(ast, (node) => {
+		walk(query, (node) => {
 			if (node.type_name === 'Feature') {
 				features.push(node.text)
 			}
 		})
 		expect(features).toContain('(min-width: 100px)')
+	})
+
+	test('an unclosed "(" that swallows the block keeps the prelude as Raw', () => {
+		const atrule = parse('@media ((min-width: 100px) {}').first_child as Atrule
+
+		expect(atrule.prelude!.type).toBe(RAW)
+		expect(atrule.prelude!.text).toBe('((min-width: 100px) {}')
 	})
 })
 
@@ -3289,12 +3369,14 @@ describe('@import layer() names match @layer', () => {
 		return names
 	}
 
-	test.each([
-		['a . b', ['a', 'b']],
-		['a..b', ['a', 'b']],
-		['a.b', ['a.b']],
-	])('@import layer(%s) matches @layer %s', (name, expected) => {
-		expect(layer_names(`@layer ${name};`)).toEqual(expected)
-		expect(layer_names(`@import url(x) layer(${name});`)).toEqual(expected)
+	test('@import layer(a.b) matches @layer a.b', () => {
+		expect(layer_names('@layer a.b;')).toEqual(['a.b'])
+		expect(layer_names('@import url(x) layer(a.b);')).toEqual(['a.b'])
+	})
+
+	test.each(['a . b', 'a..b'])('@layer %s is kept as Raw, not as names', (name) => {
+		expect(layer_names(`@layer ${name};`)).toEqual([])
+		expect((parse(`@layer ${name};`).first_child as Atrule).prelude!.type).toBe(RAW)
+		expect(layer_names(`@import url(x) layer(${name});`)).toEqual(['a', 'b'])
 	})
 })
