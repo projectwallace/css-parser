@@ -969,6 +969,106 @@ describe('At-Rule Prelude Nodes', () => {
 			})
 		})
 
+		describe('@media function tokens', () => {
+			// `name(` without whitespace is a function token, which Media Queries 4 calls <general-enclosed>.
+			// It is not the `not` operator: `not (color)` with whitespace is.
+			function media_query(css: string): MediaQuery {
+				const prelude = (parse(css).first_child as Atrule).prelude as AtrulePrelude
+				expect(prelude.children.length).toBe(1)
+				return prelude.children[0] as MediaQuery
+			}
+
+			test('should keep not(color) in a single MediaQuery', () => {
+				const query = media_query('@media screen and not(color) {}')
+
+				expect(query.type).toBe(MEDIA_QUERY)
+				expect(query.text).toBe('screen and not(color)')
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([
+					[MEDIA_TYPE, 'screen'],
+					[PRELUDE_OPERATOR, 'and'],
+					[FUNCTION, 'not(color)'],
+				])
+			})
+
+			test('should keep LAYER(default) in a single MediaQuery', () => {
+				const query = media_query('@media LAYER(default) {}')
+
+				expect(query.text).toBe('LAYER(default)')
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([[FUNCTION, 'LAYER(default)']])
+				expect((query.first_child as Function).name).toBe('LAYER')
+				expect((query.first_child as Function).value).toBe('default')
+			})
+
+			test('should keep a function before a feature in a single MediaQuery', () => {
+				const query = media_query('@media foo(bar) and (a:1) {}')
+
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([
+					[FUNCTION, 'foo(bar)'],
+					[PRELUDE_OPERATOR, 'and'],
+					[MEDIA_FEATURE, '(a:1)'],
+				])
+			})
+
+			test('should parse functions glued to features without whitespace', () => {
+				const query = media_query('@media (min-width:768px)and(max-width:1024px) {}')
+
+				expect(query.text).toBe('(min-width:768px)and(max-width:1024px)')
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([
+					[MEDIA_FEATURE, '(min-width:768px)'],
+					[FUNCTION, 'and(max-width:1024px)'],
+				])
+			})
+
+			test('should cover the whole query with the function node span', () => {
+				const query = media_query('@media screen and not(color) {}')
+				const fn = query.children[2]
+
+				expect(fn.start).toBe(18)
+				expect(fn.end).toBe(28)
+				expect(query.start).toBe(7)
+				expect(query.end).toBe(28)
+			})
+
+			test('should handle nested parentheses inside the function', () => {
+				const query = media_query('@media foo((a) and (b)) {}')
+
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([
+					[FUNCTION, 'foo((a) and (b))'],
+				])
+			})
+
+			test('should still split queries on commas around functions', () => {
+				const prelude = (parse('@media foo(a), print {}').first_child as Atrule)
+					.prelude as AtrulePrelude
+
+				expect(prelude.children.map((c) => c.text)).toEqual(['foo(a)', 'print'])
+				expect((prelude.children[0] as MediaQuery).first_child!.type).toBe(FUNCTION)
+			})
+
+			test('should work through parse_atrule_prelude()', () => {
+				const result = parse_atrule_prelude('media', 'screen and not(color)')
+
+				expect(result.length).toBe(1)
+				expect(result[0].text).toBe('screen and not(color)')
+				expect((result[0] as MediaQuery).children.map((c) => c.type)).toEqual([
+					MEDIA_TYPE,
+					PRELUDE_OPERATOR,
+					FUNCTION,
+				])
+			})
+
+			test('should still read `not (color)` with whitespace as operator and feature', () => {
+				const query = media_query('@media screen and not (color) {}')
+
+				expect(query.children.map((c) => [c.type, c.text])).toEqual([
+					[MEDIA_TYPE, 'screen'],
+					[PRELUDE_OPERATOR, 'and'],
+					[PRELUDE_OPERATOR, 'not'],
+					[MEDIA_FEATURE, '(color)'],
+				])
+			})
+		})
+
 		describe('@container', () => {
 			test('should parse unnamed container query', () => {
 				const css = '@container (min-width: 400px) { }'

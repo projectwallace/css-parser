@@ -271,6 +271,19 @@ export class AtRulePreludeParser {
 		return feature
 	}
 
+	// Parse the function whose function token (`name(`) is the current token: style(--a: 1), not(color).
+	// The condition parser scans with its own lexer, so resync ours past what it consumed.
+	private parse_function_component(): number {
+		const func = this.condition_parser.parse_function_condition(
+			this.lexer.token_start,
+			this.prelude_end,
+			this.lexer.token_line,
+			this.lexer.token_column,
+		)
+		this.condition_parser.seek_to_end(this.lexer)
+		return func
+	}
+
 	// Parse a single media query: screen and (min-width: 768px)
 	private parse_single_media_query(): number | null {
 		const query_start = this.lexer.pos
@@ -329,6 +342,11 @@ export class AtRulePreludeParser {
 			// Media feature: (min-width: 768px)
 			if (token_type === TOKEN_LEFT_PAREN) {
 				component = this.parse_media_feature_component()
+			}
+			// Function: not(color), foo(bar). Without whitespace `not(` is a function token, so this
+			// is <general-enclosed>, not the `not` operator
+			else if (token_type === TOKEN_FUNCTION) {
+				component = this.parse_function_component()
 			}
 			// Identifier: media type or operator (and, or, not)
 			else if (token_type === TOKEN_IDENT) {
@@ -395,13 +413,7 @@ export class AtRulePreludeParser {
 			}
 			// Function: style(--custom: 1)
 			else if (token_type === TOKEN_FUNCTION) {
-				component = this.condition_parser.parse_function_condition(
-					this.lexer.token_start,
-					this.prelude_end,
-					this.lexer.token_line,
-					this.lexer.token_column,
-				)
-				this.condition_parser.seek_to_end(this.lexer)
+				component = this.parse_function_component()
 			}
 			// Identifier: operator (and, or, not) or container name
 			else if (token_type === TOKEN_IDENT) {
