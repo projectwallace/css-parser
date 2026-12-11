@@ -1045,6 +1045,17 @@ describe('At-Rule Prelude Nodes', () => {
 				expect((prelude.children[0] as MediaQuery).first_child!.type).toBe(FUNCTION)
 			})
 
+			test('should keep the query that matches after one that cannot (not(print), all)', () => {
+				// not(print) is <general-enclosed> and evaluates to unknown, but `all` still matches
+				const prelude = (parse('@media not(print), all {}').first_child as Atrule)
+					.prelude as AtrulePrelude
+				const [first, second] = prelude.children as MediaQuery[]
+
+				expect(prelude.children.length).toBe(2)
+				expect(first.children.map((c) => [c.type, c.text])).toEqual([[FUNCTION, 'not(print)']])
+				expect(second.children.map((c) => [c.type, c.text])).toEqual([[MEDIA_TYPE, 'all']])
+			})
+
 			test('should work through parse_atrule_prelude()', () => {
 				const result = parse_atrule_prelude('media', 'screen and not(color)')
 
