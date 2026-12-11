@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'vitest'
 import { parse } from './parse.ts'
+import { walk } from './walk.ts'
 import {
 	STYLESHEET,
 	STYLE_RULE,
@@ -2788,6 +2789,102 @@ describe('Core Nodes', () => {
 			const pseudoClass = selector.first_child! as PseudoClassSelector
 			expect(pseudoClass.type).toBe(PSEUDO_CLASS_SELECTOR)
 			expect(pseudoClass.name).toBe('focus-visible')
+		})
+	})
+
+	describe('Rules without a selector', () => {
+		test.each([
+			['{}', 0, 2],
+			['{ color: red }', 0, 14],
+			['/* c */ {}', 8, 10],
+		])('%s has no prelude', (css, start, end) => {
+			const rule = parse(css).first_child as Rule
+
+			expect(rule.type).toBe(STYLE_RULE)
+			expect(rule.prelude).toBeNull()
+			expect(rule.has_prelude).toBe(false)
+			expect(rule.has_block).toBe(true)
+			expect([rule.start, rule.end]).toEqual([start, end])
+			// The block is the only child
+			expect(rule.first_child!.next_sibling).toBeNull()
+			expect(rule.first_child!.type).toBe(BLOCK)
+			expect([rule.block!.start, rule.block!.end]).toEqual([
+				rule.first_child!.start,
+				rule.first_child!.end,
+			])
+		})
+
+		test('should keep the block contents', () => {
+			const css = '{ color: red }'
+			const rule = parse(css).first_child as Rule
+			const block = rule.block!
+
+			expect(block.text).toBe(' color: red ')
+			expect([block.start, block.end]).toEqual([1, 13])
+			expect(block.first_child!.text).toBe('color: red')
+			expect(rule.has_declarations).toBe(true)
+		})
+
+		test('should have no prelude when selector parsing is disabled', () => {
+			const rule = parse('{}', { parse_selectors: false }).first_child as Rule
+
+			expect(rule.prelude).toBeNull()
+			expect(rule.has_prelude).toBe(false)
+			expect(rule.block!.type).toBe(BLOCK)
+		})
+
+		test('should have no prelude for a nested rule', () => {
+			const outer = parse('a { { color: red } }').first_child as Rule
+			const inner = outer.block!.first_child as Rule
+
+			expect(outer.prelude!.type).toBe(SELECTOR_LIST)
+			expect(inner.type).toBe(STYLE_RULE)
+			expect(inner.prelude).toBeNull()
+			expect(inner.has_prelude).toBe(false)
+			expect(inner.text).toBe('{ color: red }')
+			expect(inner.block!.text).toBe(' color: red ')
+		})
+
+		test('should have no prelude for a nested rule inside an at-rule', () => {
+			const media = parse('@media all { {} }').first_child as Atrule
+			const rule = media.block!.first_child as Rule
+
+			expect(rule.type).toBe(STYLE_RULE)
+			expect(rule.prelude).toBeNull()
+			expect(rule.text).toBe('{}')
+		})
+
+		test('should still parse the rules around it', () => {
+			const root = parse('a {} {} b {}')
+
+			expect(root.children.map((c) => c.text)).toEqual(['a {}', '{}', 'b {}'])
+			expect((root.children[0] as Rule).prelude!.text).toBe('a')
+			expect((root.children[1] as Rule).prelude).toBeNull()
+			expect((root.children[2] as Rule).prelude!.text).toBe('b')
+		})
+
+		test('should walk and clone a rule without a prelude', () => {
+			const rule = parse('{ color: red }').first_child as Rule
+			const types: string[] = []
+			walk(rule, (node) => {
+				types.push(node.type_name)
+			})
+
+			expect(types).toEqual(['Rule', 'Block', 'Declaration', 'Value', 'Identifier'])
+			expect(rule.clone().children?.map((c) => c.type_name)).toEqual(['Block'])
+		})
+
+		test('should keep a prelude for selectors that are only invalid', () => {
+			for (const [css, selector] of [
+				[', {}', ','],
+				[') {}', ')'],
+			]) {
+				const rule = parse(css).first_child as Rule
+
+				expect(rule.prelude!.type).toBe(RAW)
+				expect(rule.prelude!.text).toBe(selector)
+				expect(rule.has_prelude).toBe(true)
+			}
 		})
 	})
 

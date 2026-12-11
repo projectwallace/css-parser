@@ -583,8 +583,9 @@ export class CSSNode {
 			return null
 		}
 		if (this.type === STYLE_RULE) {
-			// For style rules, prelude is the selector (first child)
-			return this.first_child
+			// For style rules, prelude is the selector (first child); a rule without one starts with its block
+			const first = this.first_child
+			return first?.type === BLOCK ? null : first
 		}
 		return undefined
 	}
@@ -761,7 +762,7 @@ export class CSSNode {
 			return this.first_child !== null && this.first_child.type !== BLOCK
 		}
 		if (type === STYLE_RULE) {
-			return this.first_child !== null
+			return this.first_child !== null && this.first_child.type !== BLOCK
 		}
 		return false
 	}
@@ -783,11 +784,14 @@ export class CSSNode {
 	// Get the block node (for style rules and at-rules with blocks)
 	get block(): CSSNode | null {
 		const { type } = this
-		// For StyleRule: block is sibling after selector list
+		// For StyleRule: block is sibling after selector list, or the only child when there is no selector
 		if (type === STYLE_RULE) {
 			const first = this.first_child
 			if (!first) {
 				return null
+			}
+			if (first.type === BLOCK) {
+				return first
 			}
 			// Block is the sibling after selector list
 			const block_node = first.next_sibling

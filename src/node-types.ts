@@ -180,7 +180,7 @@ export type StyleSheet = WithClone<
 
 export type Rule = WithClone<
 	CSSNode &
-		/** SELECTOR_LIST (parse_selectors=true) or RAW (parse_selectors=false) */
+		/** SELECTOR_LIST (parse_selectors=true) or RAW (parse_selectors=false, or a selector that can't be parsed). None for a rule without a selector, like `{ color: red }` */
 		Toggle<'has_prelude', 'prelude', SelectorList | Raw> &
 		Toggle<'has_block', 'block', Block> & {
 			readonly type: typeof STYLE_RULE
