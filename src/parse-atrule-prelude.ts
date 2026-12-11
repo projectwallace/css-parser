@@ -820,9 +820,9 @@ export class AtRulePreludeParser {
 			url_end = close_end
 		}
 
-		// Create URL node
-		const url_node = this.create_node(URL, url_start, url_end)
-		return url_node
+		// A bare string is a String node; url(...) stays a Url node
+		const is_string = this.lexer.token_type === TOKEN_STRING
+		return this.create_node(is_string ? STRING : URL, url_start, url_end)
 	}
 
 	// Parse import layer: `layer` or `layer(name)`
