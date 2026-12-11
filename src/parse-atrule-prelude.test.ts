@@ -47,6 +47,7 @@ import {
 	SELECTOR_LIST,
 	VALUE,
 	RATIO,
+	RAW,
 } from './arena.ts'
 
 describe('At-Rule Prelude Nodes', () => {
@@ -2903,6 +2904,60 @@ describe('parse_atrule_prelude()', () => {
 
 			// At least one node should have part of the original text
 			expect(result.length).toBeGreaterThan(0)
+		})
+	})
+
+	describe('Raw preludes', () => {
+		test.each([
+			['page', ':first'],
+			['document', 'url(http://x.com/a,b), domain("a.com")'],
+			['custom-selector', ':--heading h1, h2'],
+			['unknown-at-rule', 'foo, bar'],
+		])('@%s returns a Raw node for "%s"', (name, prelude) => {
+			const result = parse_atrule_prelude(name, prelude)
+
+			expect(result.length).toBe(1)
+			expect(result[0].type).toBe(RAW)
+			expect(result[0].type_name).toBe('Raw')
+			expect(result[0].text).toBe(prelude)
+		})
+
+		test('should return the same Raw as parse() does', () => {
+			const atrule = parse('@page :first, :left {}').first_child as Atrule
+			const [raw] = parse_atrule_prelude('page', ':first, :left')
+
+			expect(atrule.prelude!.type).toBe(RAW)
+			expect(raw.type).toBe(RAW)
+			expect(raw.text).toBe(atrule.prelude!.text)
+		})
+
+		test('should trim whitespace and comments around the Raw node', () => {
+			const [raw] = parse_atrule_prelude('page', '  /* c */ :first  ')
+
+			expect(raw.text).toBe(':first')
+			expect(raw.start).toBe(10)
+			expect(raw.end).toBe(16)
+		})
+
+		test('should set line and column of the Raw node', () => {
+			const [raw] = parse_atrule_prelude('page', '\n  :first')
+
+			expect(raw.line).toBe(2)
+			expect(raw.column).toBe(3)
+		})
+
+		test.each(['', '   ', '\n', '/* only a comment */'])(
+			'should return no nodes for blank prelude %j',
+			(prelude) => {
+				expect(parse_atrule_prelude('page', prelude)).toEqual([])
+				expect(parse_atrule_prelude('unknown-at-rule', prelude)).toEqual([])
+			},
+		)
+
+		test('should not return Raw for a prelude that parses', () => {
+			const [node] = parse_atrule_prelude('page', 'wide')
+
+			expect(node.type).toBe(IDENTIFIER)
 		})
 	})
 

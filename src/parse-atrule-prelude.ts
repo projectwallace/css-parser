@@ -13,6 +13,7 @@ import {
 	URL,
 	FUNCTION,
 	STRING,
+	RAW,
 } from './arena.ts'
 import {
 	TOKEN_IDENT,
@@ -39,6 +40,7 @@ import {
 import {
 	trim_boundaries,
 	skip_whitespace_and_comments_forward,
+	skip_whitespace_and_comments_backward,
 	PositionTracker,
 } from './parse-utils.ts'
 import { CSSNode } from './css-node.ts'
@@ -965,7 +967,8 @@ export class AtRulePreludeParser {
  * Parse an at-rule prelude string and return an array of AST nodes
  * @param at_rule_name - The name of the at-rule (e.g., "media", "supports", "layer")
  * @param prelude - The at-rule prelude to parse (e.g., "(min-width: 768px)", "utilities")
- * @returns An array of CSSNode objects representing the parsed prelude
+ * @returns An array of CSSNode objects representing the parsed prelude. A prelude that has no
+ * structured parse is returned as a single `Raw` node; a blank prelude returns `[]`.
  */
 export function parse_atrule_prelude(at_rule_name: string, prelude: string): AnyNode[] {
 	// Create an arena for the prelude nodes
@@ -976,6 +979,21 @@ export function parse_atrule_prelude(at_rule_name: string, prelude: string): Any
 
 	// Parse the entire source as an at-rule prelude
 	const node_indices = prelude_parser.parse_prelude(at_rule_name, 0, prelude.length)
+
+	// Nothing parsed: keep a non-blank prelude as Raw, like parse() does, so callers can tell
+	// "no prelude" from "prelude kept as raw text"
+	if (node_indices.length === 0) {
+		const start = skip_whitespace_and_comments_forward(prelude, 0, prelude.length)
+		const end = skip_whitespace_and_comments_backward(prelude, prelude.length, start)
+		if (start < end) {
+			const positions = new PositionTracker(prelude)
+			positions.reset(0, 1, 1)
+			positions.seek(start)
+			node_indices.push(
+				arena.create_node(RAW, start, end - start, positions.line, positions.column),
+			)
+		}
+	}
 	arena.link_siblings(node_indices)
 
 	// Wrap each node index in a CSSNode
