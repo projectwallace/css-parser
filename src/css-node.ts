@@ -69,6 +69,7 @@ import {
 	is_vendor_prefixed,
 	str_starts_with,
 	str_equals,
+	unquote,
 } from './string-utils.ts'
 import { dimension_number_end } from './parse-dimension.ts'
 import type { AnyNode } from './node-types.ts'
@@ -546,6 +547,11 @@ export class CSSNode {
 
 		if (type === OPERATOR || type === LAYER_NAME) {
 			return this.get_content()
+		}
+
+		// String: text without the surrounding quotes
+		if (type === STRING) {
+			return unquote(text)
 		}
 
 		// Prelude operators (and, or, not, only, to) don't store content in the arena; their text is the value

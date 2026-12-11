@@ -19,7 +19,7 @@ import {
 	NTH_OF_SELECTOR,
 } from './arena.ts'
 import { CSSNode, PlainCSSNode } from './css-node.ts'
-import { is_atrule, type AnyNode } from './node-types.ts'
+import { is_atrule, is_string, type AnyNode, type String } from './node-types.ts'
 import {
 	Rule,
 	Atrule,
@@ -32,6 +32,31 @@ import {
 } from './node-types.ts'
 
 describe('CSSNode', () => {
+	describe('String value', () => {
+		function first_string(css: string) {
+			let found: String | undefined
+			walk(parse(css), (node) => {
+				if (!found && is_string(node)) {
+					found = node
+				}
+			})
+			return found as String
+		}
+
+		test.each([
+			['a { content: "abc" }', '"abc"', 'abc'],
+			["a { content: 'abc' }", "'abc'", 'abc'],
+			['a { content: "" }', '""', ''],
+			['@charset "utf-8";', '"utf-8"', 'utf-8'],
+			['@import "a.css";', '"a.css"', 'a.css'],
+			['a { content: "a\\"b" }', '"a\\"b"', 'a\\"b'],
+		])('%s', (css, text, value) => {
+			const node = first_string(css)
+			expect(node.text).toBe(text)
+			expect(node.value).toBe(value)
+		})
+	})
+
 	describe('iteration', () => {
 		test('for_each visits children in order', () => {
 			const root = parse('a {} b {} c {}')
@@ -1340,13 +1365,13 @@ describe('value property - undefined for nodes without a value concept', () => {
 		expect(get_value(hash)).toBeUndefined()
 	})
 
-	test('String.value is undefined', () => {
+	test('String.value is the unquoted content', () => {
 		const root = parse('p::before { content: "hello"; }')
 		const block = (root.first_child! as Rule).block!
 		const decl = block.first_child! as Declaration
 		const str = decl.value!.first_child!
 		expect(str.type_name).toBe('String')
-		expect(get_value(str)).toBeUndefined()
+		expect(get_value(str)).toBe('hello')
 	})
 
 	test('Atrule.value is undefined', () => {

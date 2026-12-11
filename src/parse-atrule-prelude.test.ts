@@ -7,6 +7,7 @@ import { CSSNode, type PlainCSSNode } from './css-node.ts'
 import type {
 	Atrule,
 	AtrulePrelude,
+	String as StringNode,
 	Block,
 	ContainerQuery,
 	Declaration,
@@ -39,6 +40,7 @@ import {
 	PRELUDE_OPERATOR,
 	PRELUDE_SELECTORLIST,
 	URL,
+	STRING,
 	DIMENSION,
 	FEATURE_RANGE,
 	FUNCTION,
@@ -293,7 +295,7 @@ describe('At-Rule Prelude Nodes', () => {
 				const atRule = ast.first_child! as Atrule
 				const url = atRule.prelude!.first_child!
 
-				expect(url.type).toBe(URL)
+				expect(url.type).toBe(STRING)
 				expect(url.start).toBe(8)
 				expect(url.length).toBe(12)
 				expect(url.end).toBe(20)
@@ -2103,8 +2105,15 @@ describe('At-Rule Prelude Nodes', () => {
 				expect(atRule.name).toBe('namespace')
 				const children = (atRule.prelude as AtrulePrelude | null)?.children ?? []
 				expect(children.length).toBe(1)
-				expect(children[0].type).toBe(URL)
+				expect(children[0].type).toBe(STRING)
 				expect(children[0].text).toBe('"http://www.w3.org/1999/xhtml"')
+			})
+
+			test('should keep prefix + url() as URL', () => {
+				const root = parse('@namespace svg url(http://www.w3.org/2000/svg);')
+				const atRule = root.first_child! as Atrule
+				const children = (atRule.prelude as AtrulePrelude | null)?.children ?? []
+				expect(children.map((c) => c.type)).toEqual([IDENTIFIER, URL])
 			})
 
 			test('should parse url() form', () => {
@@ -2133,7 +2142,7 @@ describe('At-Rule Prelude Nodes', () => {
 				const children = (atRule.prelude as AtrulePrelude | null)?.children ?? []
 				expect(children.length).toBe(2)
 				expect(children[0].type).toBe(IDENTIFIER)
-				expect(children[1].type).toBe(URL)
+				expect(children[1].type).toBe(STRING)
 			})
 		})
 
@@ -2407,7 +2416,7 @@ describe('At-Rule Prelude Nodes', () => {
 				const children = (atRule.prelude as AtrulePrelude | null)?.children || []
 
 				expect(children.length).toBeGreaterThan(0)
-				expect(children[0].type).toBe(URL)
+				expect(children[0].type).toBe(STRING)
 				expect(children[0].text).toBe('"styles.css"')
 			})
 
@@ -2423,16 +2432,17 @@ describe('At-Rule Prelude Nodes', () => {
 				expect(url?.value).toBe('"example.com"')
 			})
 
-			test('should have .value property for URL with quoted string', () => {
+			test('should parse quoted string as a String node', () => {
 				const css = '@import "example.com";'
 				const ast = parse(css, { parse_atrule_preludes: true })
 				const atRule = ast.first_child! as Atrule
-				const url = (atRule.prelude as AtrulePrelude | null)?.children[0] as Url | undefined
+				const str = (atRule.prelude as AtrulePrelude | null)?.children[0] as StringNode | undefined
 
-				expect(url?.type).toBe(URL)
-				expect(url?.text).toBe('"example.com"')
-				// URL node in @import returns the string with quotes
-				expect(url?.value).toBe('"example.com"')
+				expect(str?.type).toBe(STRING)
+				expect(str?.type_name).toBe('String')
+				expect(str?.text).toBe('"example.com"')
+				// String node returns the content without quotes
+				expect(str?.value).toBe('example.com')
 			})
 
 			test('should parse with anonymous layer', () => {
@@ -3204,8 +3214,28 @@ describe('parse_atrule_prelude()', () => {
 			const result = parse_atrule_prelude('import', '"styles.css"')
 
 			expect(result.length).toBeGreaterThan(0)
-			expect(result[0].type).toBe(URL)
+			expect(result[0].type).toBe(STRING)
 			expect(result[0].text).toBe('"styles.css"')
+		})
+
+		test('should keep url() forms as URL', () => {
+			for (const input of ['url(a.css)', 'url("a.css")', "url('a.css')", 'URL(a.css)']) {
+				const result = parse_atrule_prelude('import', input)
+				expect(result.length).toBe(1)
+				expect(result[0].type).toBe(URL)
+				expect(result[0].text).toBe(input)
+			}
+		})
+
+		test('should parse single-quoted string followed by layer(), supports() and media', () => {
+			const result = parse_atrule_prelude(
+				'import',
+				"'a.css' layer(x) supports(display: grid) screen",
+			)
+
+			expect(result.map((n) => n.type)).toEqual([STRING, FUNCTION, FUNCTION, MEDIA_QUERY])
+			expect(result[0].text).toBe("'a.css'")
+			expect((result[0] as StringNode).value).toBe('a.css')
 		})
 
 		test('should parse import with layer', () => {
@@ -3779,11 +3809,21 @@ describe('unmatched parentheses performance', () => {
 	test.each(['media', 'container'])(
 		'@%s with many unclosed groups after features parses in linear time',
 		(name) => {
-			const css = `@${name} ${'(a:1) and ('.repeat(8_000)}{}`
-			const start = performance.now()
-			parse(css)
-			expect(performance.now() - start).toBeLessThan(1000)
+			// Compare two input sizes instead of an absolute time: linear growth gives ~4x, quadratic ~16x
+			function time(n: number) {
+				const css = `@${name} ${'(a:1) and ('.repeat(n)}{}`
+				let best = Infinity
+				for (let i = 0; i < 2; i++) {
+					const start = performance.now()
+					parse(css)
+					best = Math.min(best, performance.now() - start)
+				}
+				return best
+			}
+			time(500) // warm up
+			expect(time(8_000) / time(2_000)).toBeLessThan(8)
 		},
+		20_000,
 	)
 
 	test.each(['media', 'container'])('@%s with deeply nested groups does not overflow', (name) => {

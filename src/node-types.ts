@@ -316,7 +316,8 @@ export type Dimension = Leaf<
 	}
 >
 
-export type String = Leaf<typeof STRING, 'String'>
+/** Quoted string, e.g. `"a"`. `text` includes the quotes; `value` is the content without them. */
+export type String = Leaf<typeof STRING, 'String', { readonly value: string }>
 
 export type Hash = Leaf<typeof HASH, 'Hash'>
 
