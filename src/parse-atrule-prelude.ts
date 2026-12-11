@@ -52,11 +52,15 @@ import { ValueParser } from './parse-value.ts'
 import { ConditionParser } from './parse-condition.ts'
 import { SelectorParser } from './parse-selector.ts'
 
+const MAX_GROUP_DEPTH = 16
+
 export class AtRulePreludeParser {
 	private lexer: Lexer
 	private arena: CSSDataArena
 	private source: string
 	private prelude_end: number
+	// How many condition groups are open right now, see parse_condition_group()
+	private group_depth = 0
 	// Start-of-node line/column for nodes created from offsets (the lexer only knows where it is now)
 	private positions: PositionTracker
 	// Shared with declaration values so calc()/env()/var() get structured children, not raw text
@@ -256,9 +260,14 @@ export class AtRulePreludeParser {
 		return depth === 0
 	}
 
-	// Parse the media feature whose '(' is the current token. The condition parser scans with its
-	// own lexer, so resync ours past what it consumed.
-	private parse_media_feature_component(): number | null {
+	// Parse the parenthesised component whose '(' is the current token: a media feature, or a
+	// group of conditions such as `((a:1) and (b:2))` (a `group_type` node that owns the parentheses).
+	// The condition parser scans with its own lexer, so resync ours past what it consumed.
+	private parse_media_feature_component(group_type: number): number | null {
+		const group = this.parse_condition_group(group_type)
+		if (group !== null) {
+			return group
+		}
 		const feature = this.condition_parser.parse_media_feature(
 			this.lexer.token_start,
 			this.prelude_end,
@@ -269,6 +278,82 @@ export class AtRulePreludeParser {
 			this.condition_parser.seek_to_end(this.lexer)
 		}
 		return feature
+	}
+
+	// Parse `( <condition> )` whose '(' is the current token: features, functions, nested groups
+	// and and/or/not operators, chained as children of a `group_type` node. Returns null, with the
+	// lexer where it was, when the parentheses hold anything else, such as a plain feature or an
+	// unclosed '('.
+	private parse_condition_group(group_type: number): number | null {
+		// Real conditions nest a few levels; stopping here keeps `((((…` from recursing per paren
+		if (this.group_depth >= MAX_GROUP_DEPTH) {
+			return null
+		}
+
+		const group_start = this.lexer.token_start
+		const after_open = this.lexer.save_position()
+		let first_component = 0
+		let last_component = 0
+		let closed = false
+
+		this.group_depth++
+		while (this.lexer.pos < this.prelude_end) {
+			this.skip_whitespace()
+			if (this.lexer.pos >= this.prelude_end) {
+				break
+			}
+			this.next_token()
+			const token_type = this.lexer.token_type
+			if (token_type === TOKEN_RIGHT_PAREN) {
+				closed = true
+				break
+			}
+
+			let component: number | null = null
+			if (token_type === TOKEN_LEFT_PAREN) {
+				component = this.parse_media_feature_component(group_type)
+			} else if (token_type === TOKEN_FUNCTION) {
+				component = this.parse_function_component()
+			} else if (
+				token_type === TOKEN_IDENT &&
+				is_and_or_not_range(this.source, this.lexer.token_start, this.lexer.token_end)
+			) {
+				// Line/column come from the lexer: create_node() seeks, which rescans from the start of the
+				// prelude whenever it moves backwards
+				component = this.arena.create_node(
+					PRELUDE_OPERATOR,
+					this.lexer.token_start,
+					this.lexer.token_end - this.lexer.token_start,
+					this.lexer.token_line,
+					this.lexer.token_column,
+				)
+			}
+			if (component === null) {
+				break
+			}
+			if (first_component === 0) {
+				first_component = component
+			} else {
+				this.arena.set_next_sibling(last_component, component)
+			}
+			last_component = component
+		}
+		this.group_depth--
+
+		if (!closed || first_component === 0) {
+			this.lexer.restore_position(after_open)
+			return null
+		}
+
+		const group = this.arena.create_node(
+			group_type,
+			group_start,
+			this.lexer.token_end - group_start,
+			after_open.token_line,
+			after_open.token_column,
+		)
+		this.arena.set_first_child(group, first_component)
+		return group
 	}
 
 	// Parse the function whose function token (`name(`) is the current token: style(--a: 1), not(color).
@@ -341,7 +426,7 @@ export class AtRulePreludeParser {
 
 			// Media feature: (min-width: 768px)
 			if (token_type === TOKEN_LEFT_PAREN) {
-				component = this.parse_media_feature_component()
+				component = this.parse_media_feature_component(MEDIA_QUERY)
 			}
 			// Function: not(color), foo(bar). Without whitespace `not(` is a function token, so this
 			// is <general-enclosed>, not the `not` operator
@@ -409,7 +494,7 @@ export class AtRulePreludeParser {
 
 			// Container feature: (min-width: 400px)
 			if (token_type === TOKEN_LEFT_PAREN) {
-				component = this.parse_media_feature_component()
+				component = this.parse_media_feature_component(CONTAINER_QUERY)
 			}
 			// Function: style(--custom: 1)
 			else if (token_type === TOKEN_FUNCTION) {

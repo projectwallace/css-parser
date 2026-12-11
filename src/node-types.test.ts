@@ -373,7 +373,7 @@ describe('type narrowing — compile-time', () => {
 		const atrule = parse('@container style(a: 1) and style(b: 2) {}').first_child! as Atrule
 		const containerQuery = atrule.prelude!.first_child! as ContainerQuery
 		expectTypeOf(containerQuery.children).toEqualTypeOf<
-			(Identifier | MediaFeature | Function | PreludeOperator)[]
+			(Identifier | MediaFeature | Function | PreludeOperator | ContainerQuery)[]
 		>()
 
 		const [, op] = containerQuery.children

@@ -1080,6 +1080,255 @@ describe('At-Rule Prelude Nodes', () => {
 			})
 		})
 
+		describe('nested conditions', () => {
+			// `( <condition> )` is a group of features/functions joined by and/or/not, like the nested
+			// SupportsQuery of @supports: a MediaQuery/ContainerQuery that owns its parentheses
+			function prelude_of(css: string): AtrulePrelude {
+				return (parse(css).first_child as Atrule).prelude as AtrulePrelude
+			}
+			function shape(node: {
+				children: readonly { type_name: string; text: string }[]
+			}): [string, string][] {
+				return node.children.map((c) => [c.type_name, c.text])
+			}
+
+			test('should nest a group of features in @media', () => {
+				const prelude = prelude_of('@media ((a:1) and (b:2)) {}')
+				const query = prelude.first_child as MediaQuery
+				const group = query.first_child as MediaQuery
+
+				expect(prelude.children.length).toBe(1)
+				expect(query.type).toBe(MEDIA_QUERY)
+				expect(query.text).toBe('((a:1) and (b:2))')
+				expect(query.children.length).toBe(1)
+				expect(group.type).toBe(MEDIA_QUERY)
+				expect(group.text).toBe('((a:1) and (b:2))')
+				expect(shape(group)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'and'],
+					['Feature', '(b:2)'],
+				])
+				expect((group.children[0] as MediaFeature).property).toBe('a')
+				expect((group.children[2] as MediaFeature).property).toBe('b')
+				expect((group.children[2] as MediaFeature).value!.text).toBe('2')
+			})
+
+			test('should nest a group after not', () => {
+				const query = prelude_of('@media not ((a:1) or (b:2)) {}').first_child as MediaQuery
+
+				expect(shape(query)).toEqual([
+					['Operator', 'not'],
+					['MediaQuery', '((a:1) or (b:2))'],
+				])
+				expect(shape(query.children[1] as MediaQuery)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'or'],
+					['Feature', '(b:2)'],
+				])
+			})
+
+			test('should nest a group as a later operand', () => {
+				const query = prelude_of('@media (a:1) and ((b:2) or (c:3)) {}').first_child as MediaQuery
+
+				expect(shape(query)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'and'],
+					['MediaQuery', '((b:2) or (c:3))'],
+				])
+				expect((query.children[0] as MediaFeature).property).toBe('a')
+				expect(shape(query.children[2] as MediaQuery)).toEqual([
+					['Feature', '(b:2)'],
+					['Operator', 'or'],
+					['Feature', '(c:3)'],
+				])
+			})
+
+			test('should nest a group after a media type', () => {
+				const query = prelude_of('@media screen and ((a:1) or (b:2)) {}').first_child as MediaQuery
+
+				expect(shape(query)).toEqual([
+					['MediaType', 'screen'],
+					['Operator', 'and'],
+					['MediaQuery', '((a:1) or (b:2))'],
+				])
+			})
+
+			test('should nest groups inside groups', () => {
+				const query = prelude_of('@media (((a:1) or (b:2)) and (c:3)) {}').first_child as MediaQuery
+				const outer = query.first_child as MediaQuery
+
+				expect(shape(outer)).toEqual([
+					['MediaQuery', '((a:1) or (b:2))'],
+					['Operator', 'and'],
+					['Feature', '(c:3)'],
+				])
+				expect(shape(outer.first_child as MediaQuery)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'or'],
+					['Feature', '(b:2)'],
+				])
+			})
+
+			test('should nest a negated feature', () => {
+				const query = prelude_of('@media (not (a:1)) {}').first_child as MediaQuery
+
+				expect(shape(query.first_child as MediaQuery)).toEqual([
+					['Operator', 'not'],
+					['Feature', '(a:1)'],
+				])
+			})
+
+			test('should nest a group of functions and features', () => {
+				const query = prelude_of('@media (not(print) and (a:1)) {}').first_child as MediaQuery
+
+				expect(shape(query.first_child as MediaQuery)).toEqual([
+					['Function', 'not(print)'],
+					['Operator', 'and'],
+					['Feature', '(a:1)'],
+				])
+			})
+
+			test('should accept whitespace and comments inside the group parentheses', () => {
+				const query = prelude_of('@media ( /* c */ (a:1) and (b:2) ) {}').first_child as MediaQuery
+				const group = query.first_child as MediaQuery
+
+				expect(group.text).toBe('( /* c */ (a:1) and (b:2) )')
+				expect(shape(group)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'and'],
+					['Feature', '(b:2)'],
+				])
+			})
+
+			test('should keep splitting queries on commas around a group', () => {
+				const prelude = prelude_of('@media ((a:1) and (b:2)), print {}')
+
+				expect(prelude.children.map((c) => c.text)).toEqual(['((a:1) and (b:2))', 'print'])
+				expect((prelude.first_child as MediaQuery).first_child!.type).toBe(MEDIA_QUERY)
+			})
+
+			test('should set the positions of a group', () => {
+				const css = '@media\n  screen and ((a:1) or\n (b:2)) {}'
+				const query = prelude_of(css).first_child as MediaQuery
+				const group = query.children[2] as MediaQuery
+				const [first, , second] = group.children
+
+				expect(group.start).toBe(css.indexOf('((a:1)'))
+				expect(group.end).toBe(css.indexOf(' {}'))
+				expect([group.line, group.column]).toEqual([2, 14])
+				expect([first.start, first.line, first.column]).toEqual([css.indexOf('(a:1)'), 2, 15])
+				expect([second.start, second.line, second.column]).toEqual([css.indexOf('(b:2)'), 3, 2])
+			})
+
+			test('should leave plain features alone', () => {
+				for (const feature of [
+					'(color)',
+					'(not-a-feature: 1)',
+					'(a:1)',
+					'(min-width: calc(1px + 2px))',
+				]) {
+					const query = prelude_of(`@media ${feature} {}`).first_child as MediaQuery
+					expect(shape(query)).toEqual([['Feature', feature]])
+				}
+			})
+
+			test('should leave range features alone, also when they start with a function', () => {
+				for (const range of ['(50px <= width <= 100px)', '(calc(1px) < width)']) {
+					const query = prelude_of(`@media ${range} {}`).first_child as MediaQuery
+					expect(shape(query)).toEqual([['MediaFeatureRange', range]])
+				}
+			})
+
+			test('should not nest a group that holds something other than conditions', () => {
+				const query = prelude_of('@media ((a:1) "x") {}').first_child as MediaQuery
+
+				expect(query.text).toBe('((a:1) "x")')
+				expect(query.children.length).toBe(1)
+				expect(query.first_child!.type).toBe(MEDIA_FEATURE)
+			})
+
+			test('should keep an unclosed group as Raw', () => {
+				const prelude = (parse('@media ((a:1) and (b:2) {}').first_child as Atrule).prelude
+
+				expect(prelude!.type).toBe(RAW)
+			})
+
+			test('should nest groups in the media list of @import', () => {
+				const prelude = prelude_of('@import url(x.css) ((a:1) and (b:2));')
+				const query = prelude.children.find((c) => c.type === MEDIA_QUERY) as MediaQuery
+
+				expect(query.text).toBe('((a:1) and (b:2))')
+				expect(query.first_child!.type).toBe(MEDIA_QUERY)
+			})
+
+			test('should work through parse_atrule_prelude()', () => {
+				const result = parse_atrule_prelude('media', '((a:1) and (b:2)), print')
+
+				expect(result.map((n) => n.text)).toEqual(['((a:1) and (b:2))', 'print'])
+				expect(shape((result[0] as MediaQuery).first_child as MediaQuery)).toEqual([
+					['Feature', '(a:1)'],
+					['Operator', 'and'],
+					['Feature', '(b:2)'],
+				])
+			})
+
+			describe('@container', () => {
+				test('should nest a group of features', () => {
+					const query = prelude_of('@container ((a:1) and (b:2)) {}').first_child as ContainerQuery
+					const group = query.first_child as ContainerQuery
+
+					expect(query.type).toBe(CONTAINER_QUERY)
+					expect(query.children.length).toBe(1)
+					expect(group.type).toBe(CONTAINER_QUERY)
+					expect(group.text).toBe('((a:1) and (b:2))')
+					expect(shape(group)).toEqual([
+						['Feature', '(a:1)'],
+						['Operator', 'and'],
+						['Feature', '(b:2)'],
+					])
+				})
+
+				test('should nest a group after a container name and an operand', () => {
+					const query = prelude_of('@container card (a:1) and ((b:2) or (c:3)) {}')
+						.first_child as ContainerQuery
+
+					expect(shape(query)).toEqual([
+						['Identifier', 'card'],
+						['Feature', '(a:1)'],
+						['Operator', 'and'],
+						['ContainerQuery', '((b:2) or (c:3))'],
+					])
+				})
+
+				test('should nest a group after not', () => {
+					const query = prelude_of('@container not ((a:1) or (b:2)) {}')
+						.first_child as ContainerQuery
+
+					expect(shape(query)).toEqual([
+						['Operator', 'not'],
+						['ContainerQuery', '((a:1) or (b:2))'],
+					])
+				})
+
+				test('should nest a group of style() queries', () => {
+					const query = prelude_of('@container (style(--a:1) and style(--b:2)) {}')
+						.first_child as ContainerQuery
+
+					expect(shape(query.first_child as ContainerQuery)).toEqual([
+						['Function', 'style(--a:1)'],
+						['Operator', 'and'],
+						['Function', 'style(--b:2)'],
+					])
+				})
+
+				test('should leave plain features alone', () => {
+					const query = prelude_of('@container (min-width: 400px) {}').first_child as ContainerQuery
+
+					expect(shape(query)).toEqual([['Feature', '(min-width: 400px)']])
+				})
+			})
+		})
+
 		describe('@container', () => {
 			test('should parse unnamed container query', () => {
 				const css = '@container (min-width: 400px) { }'
@@ -3448,6 +3697,24 @@ describe('unmatched parentheses performance', () => {
 		parse(css)
 		// Quadratic behavior took ~6s at this size; linear takes a few ms
 		expect(performance.now() - start).toBeLessThan(1000)
+	})
+
+	test.each(['media', 'container'])(
+		'@%s with many unclosed groups after features parses in linear time',
+		(name) => {
+			const css = `@${name} ${'(a:1) and ('.repeat(8_000)}{}`
+			const start = performance.now()
+			parse(css)
+			expect(performance.now() - start).toBeLessThan(1000)
+		},
+	)
+
+	test.each(['media', 'container'])('@%s with deeply nested groups does not overflow', (name) => {
+		const depth = 5_000
+		const css = `@${name} ${'('.repeat(depth)}a:1${')'.repeat(depth)} {}`
+		const prelude = (parse(css).first_child as Atrule).prelude!
+
+		expect(prelude.text).toBe(`${'('.repeat(depth)}a:1${')'.repeat(depth)}`)
 	})
 
 	test('a matched feature after unclosed "(" is still parsed', () => {
