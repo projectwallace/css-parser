@@ -106,13 +106,10 @@ export class AtRulePreludeParser {
 
 		// Text no node covers means the parser stopped early. Return nothing so the caller keeps
 		// the whole prelude as Raw rather than a tree that silently drops the rest.
-		// @function only parses its name; its parameters and return type are left unparsed on purpose.
-		if (normalized_name !== 'function') {
-			// @property's ':' before the initial value sits between its nodes
-			const separators = normalized_name === 'property' ? [CHAR_COMMA, CHAR_COLON] : [CHAR_COMMA]
-			if (!this.covers_prelude(nodes, start, end, separators)) {
-				return []
-			}
+		// @property's ':' before the initial value sits between its nodes
+		const separators = normalized_name === 'property' ? [CHAR_COMMA, CHAR_COLON] : [CHAR_COMMA]
+		if (!this.covers_prelude(nodes, start, end, separators)) {
+			return []
 		}
 
 		return nodes
@@ -169,8 +166,6 @@ export class AtRulePreludeParser {
 			case 'font-feature-values':
 			case 'page':
 				return this.parse_single_token(TOKEN_IDENT, IDENTIFIER)
-			case 'function':
-				return this.parse_function_prelude()
 			case 'import':
 				return this.parse_import_prelude()
 			case 'charset':
@@ -603,30 +598,6 @@ export class AtRulePreludeParser {
 		}
 
 		return nodes
-	}
-
-	// Parse @function prelude: --function-name(--param1, --param2, ...) [returns <type>]?
-	// The function name is a dashed-ident immediately followed by '(' (TOKEN_FUNCTION).
-	// Parameters and return type remain in the raw prelude text (accessible via .value).
-	private parse_function_prelude(): number[] {
-		this.skip_whitespace()
-		if (this.lexer.pos >= this.prelude_end) {
-			return []
-		}
-
-		this.next_token()
-
-		// @function prelude starts with a <dashed-function> token like --name(
-		// which the CSS tokenizer produces as TOKEN_FUNCTION (includes the '(')
-		if (this.lexer.token_type !== TOKEN_FUNCTION) {
-			return []
-		}
-
-		// Create an IDENTIFIER node for just the function name (without '(')
-		const name_start = this.lexer.token_start
-		const name_end = this.lexer.token_end - 1 // Exclude '('
-
-		return [this.create_node(IDENTIFIER, name_start, name_end)]
 	}
 
 	// Parse @property prelude: --a, --b, --c [<type> | type(<syntax>)]? [: <initial-value>]?
