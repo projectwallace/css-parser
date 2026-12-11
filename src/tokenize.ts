@@ -30,6 +30,7 @@ function is_unsigned_number_at(source: string, pos: number): boolean {
 import {
 	TOKEN_IDENT,
 	TOKEN_FUNCTION,
+	TOKEN_URL,
 	TOKEN_AT_KEYWORD,
 	TOKEN_HASH,
 	TOKEN_STRING,
@@ -84,10 +85,68 @@ const CHAR_LOWERCASE_E = 0x65 // e
 const CHAR_UPPERCASE_E = 0x45 // E
 const CHAR_LOWERCASE_U = 0x75 // u
 const CHAR_UPPERCASE_U = 0x55 // U
+const CHAR_LOWERCASE_R = 0x72 // r
+const CHAR_LOWERCASE_L = 0x6c // l
 const CHAR_QUESTION_MARK = 0x3f // ?
 const CHAR_CARRIAGE_RETURN = 0x0d // \r
 const CHAR_LINE_FEED = 0x0a // \n
 const CHAR_FORM_FEED = 0x0c // \f
+const CHAR_SPACE = 0x20 // ' '
+const CHAR_TAB = 0x09 // \t
+
+// Find the end (just after the ')') of an unquoted url() whose '(' ends right before `pos`.
+// Returns -1 when the content is not a valid <url-token> (a quote, '(', a newline, whitespace followed by
+// more text, a control character, a lone trailing backslash or no closing ')'), so the caller emits a
+// plain function token instead. Never consumes a newline, so line/column need no bookkeeping.
+function scan_url_end(source: string, pos: number): number {
+	const length = source.length
+	while (
+		pos < length &&
+		(source.charCodeAt(pos) === CHAR_SPACE || source.charCodeAt(pos) === CHAR_TAB)
+	) {
+		pos++
+	}
+	if (pos < length) {
+		const first = source.charCodeAt(pos)
+		if (first === CHAR_DOUBLE_QUOTE || first === CHAR_SINGLE_QUOTE) {
+			return -1 // url("...") is a function token followed by a string
+		}
+	}
+	while (pos < length) {
+		const ch = source.charCodeAt(pos)
+		if (ch === CHAR_RIGHT_PAREN) {
+			return pos + 1
+		}
+		if (ch === CHAR_BACKSLASH) {
+			if (pos + 1 >= length || is_newline(source.charCodeAt(pos + 1))) {
+				return -1
+			}
+			pos += 2
+			continue
+		}
+		if (ch === CHAR_SPACE || ch === CHAR_TAB) {
+			// Whitespace is only allowed right before the closing ')'
+			while (
+				pos < length &&
+				(source.charCodeAt(pos) === CHAR_SPACE || source.charCodeAt(pos) === CHAR_TAB)
+			) {
+				pos++
+			}
+			return source.charCodeAt(pos) === CHAR_RIGHT_PAREN ? pos + 1 : -1
+		}
+		if (
+			ch === CHAR_DOUBLE_QUOTE ||
+			ch === CHAR_SINGLE_QUOTE ||
+			ch === CHAR_LEFT_PAREN ||
+			ch < 0x20 ||
+			ch === 0x7f
+		) {
+			return -1
+		}
+		pos++
+	}
+	return -1
+}
 
 // Characters skip_to_unquoted()/skip_to_declaration_stop() must stop and inspect: quotes,
 // comment-starting '/', backslash escapes, and newlines. One shared table keeps the ordinary-char fast path
@@ -962,7 +1021,20 @@ export class Lexer {
 
 		// Check for function: ident(
 		if (this.pos < source_length && source.charCodeAt(this.pos) === CHAR_LEFT_PAREN) {
+			// A 3-char ident has no escapes, so a plain case-insensitive compare is enough
+			const is_url =
+				this.pos - start === 3 &&
+				(source.charCodeAt(start) | 0x20) === CHAR_LOWERCASE_U &&
+				(source.charCodeAt(start + 1) | 0x20) === CHAR_LOWERCASE_R &&
+				(source.charCodeAt(start + 2) | 0x20) === CHAR_LOWERCASE_L
 			this.pos++ // ( is never a newline
+			if (is_url) {
+				const url_end = scan_url_end(source, this.pos)
+				if (url_end !== -1) {
+					this.pos = url_end
+					return this.make_token(TOKEN_URL, start, url_end, start_line, start_column)
+				}
+			}
 			return this.make_token(TOKEN_FUNCTION, start, this.pos, start_line, start_column)
 		}
 

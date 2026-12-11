@@ -5,6 +5,7 @@ import {
 	TOKEN_IDENT,
 	TOKEN_COMMENT,
 	TOKEN_FUNCTION,
+	TOKEN_URL,
 	TOKEN_AT_KEYWORD,
 	TOKEN_HASH,
 	TOKEN_STRING,
@@ -462,6 +463,84 @@ describe('Lexer', () => {
 			const lexer = new Lexer('-webkit-calc(')
 			const token = next(lexer)
 			expect(token?.type).toBe(TOKEN_FUNCTION)
+		})
+	})
+
+	describe('urls', () => {
+		function types(css: string) {
+			const tokens: Token[] = []
+			tokenize(css, (type, start, end, line, column) =>
+				tokens.push({ type, start, end, line, column }),
+			)
+			return tokens
+		}
+
+		test.each([
+			'url(a.css)',
+			'url(http://x.com/a,b)',
+			'URL(a.css)',
+			'Url(a.css)',
+			'url(  a.css  )',
+			'url(\ta.css\t)',
+			'url(a\\)b)',
+			'url(data:image/png;base64,AAA=)',
+			'url()',
+			'url( )',
+		])('tokenizes %j as one TOKEN_URL', (css) => {
+			const tokens = types(css)
+			expect(tokens).toEqual([{ type: TOKEN_URL, start: 0, end: css.length, line: 1, column: 1 }])
+		})
+
+		test('emits TOKEN_URL for the whole url() among other tokens', () => {
+			const tokens = types('a{b:url(x.png) no-repeat}')
+			expect(tokens.map((t) => t.type)).toEqual([
+				TOKEN_IDENT,
+				TOKEN_LEFT_BRACE,
+				TOKEN_IDENT,
+				TOKEN_COLON,
+				TOKEN_URL,
+				TOKEN_WHITESPACE,
+				TOKEN_IDENT,
+				TOKEN_RIGHT_BRACE,
+			])
+			expect(tokens[4]).toEqual({ type: TOKEN_URL, start: 4, end: 14, line: 1, column: 5 })
+		})
+
+		test.each(['url("a.css")', "url('a.css')", 'url( "a.css" )', "url(\t'a.css')"])(
+			'keeps %j as a function followed by a string',
+			(css) => {
+				const tokens = types(css)
+				expect(tokens[0].type).toBe(TOKEN_FUNCTION)
+				expect(tokens.some((t) => t.type === TOKEN_STRING)).toBe(true)
+				expect(tokens.some((t) => t.type === TOKEN_URL)).toBe(false)
+			},
+		)
+
+		test.each(['url(a b)', 'url(a"b)', "url(a'b)", 'url(a(b)', 'url(a.css', 'url(a\nb)', 'url('])(
+			'falls back to a function token for malformed %j',
+			(css) => {
+				const tokens = types(css)
+				expect(tokens[0].type).toBe(TOKEN_FUNCTION)
+				expect(tokens.some((t) => t.type === TOKEN_URL)).toBe(false)
+			},
+		)
+
+		test.each(['src(a.css)', 'urls(a.css)', 'my-url(a.css)', 'ur(a.css)', 'url-x(a.css)'])(
+			'does not treat %j as a url token',
+			(css) => {
+				expect(types(css)[0].type).toBe(TOKEN_FUNCTION)
+			},
+		)
+
+		test('url followed by something other than ( is an identifier', () => {
+			expect(types('url')[0].type).toBe(TOKEN_IDENT)
+			expect(types('url a.css')[0].type).toBe(TOKEN_IDENT)
+		})
+
+		test('tracks line and column after a url token', () => {
+			const tokens = types('url(a)\nb')
+			expect(tokens.map((t) => t.type)).toEqual([TOKEN_URL, TOKEN_WHITESPACE, TOKEN_IDENT])
+			expect(tokens[2]).toMatchObject({ line: 2, column: 1 })
 		})
 	})
 

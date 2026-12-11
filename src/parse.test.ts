@@ -3039,3 +3039,64 @@ describe('Core Nodes', () => {
 		})
 	})
 })
+
+describe('unquoted url() tokens', () => {
+	function url_nodes(css: string) {
+		const found: { text: string; value: unknown; start: number; end: number; line: number }[] = []
+		walk(parse(css), (node) => {
+			if (node.type_name === 'Url') {
+				found.push({
+					text: node.text,
+					value: node.value,
+					start: node.start,
+					end: node.end,
+					line: node.line,
+				})
+			}
+		})
+		return found
+	}
+
+	test('keeps semicolons and commas inside an unquoted url() in one declaration', () => {
+		const root = parse('a { b: url(data:image/png;base64,AAA=); c: red }')
+		const block = (root.first_child as Rule).block!
+		expect(block.children.map((d) => (d as Declaration).property)).toEqual(['b', 'c'])
+		expect(url_nodes('a { b: url(data:image/png;base64,AAA=) }')).toEqual([
+			{
+				text: 'url(data:image/png;base64,AAA=)',
+				value: 'data:image/png;base64,AAA=',
+				start: 7,
+				end: 38,
+				line: 1,
+			},
+		])
+	})
+
+	test('uses the content of an unquoted url() as value', () => {
+		expect(url_nodes('a { b: url(  x.png  ) }')[0].value).toBe('x.png')
+		expect(url_nodes('a { b: URL(x.png) }')[0].value).toBe('x.png')
+		expect(url_nodes('a { b: url() }')[0].value).toBe('')
+	})
+
+	test('quoted url() keeps a string child', () => {
+		const [url] = url_nodes('a { b: url("x.png") }')
+		expect(url.text).toBe('url("x.png")')
+		expect(url.value).toBe('"x.png"')
+	})
+
+	test('parses @import and @font-face src with unquoted urls', () => {
+		const css =
+			'@import url(a.css) layer(x);\n@font-face { src: url(a.woff2) format("woff2"), url(b.woff) }'
+		expect(url_nodes(css).map((u) => [u.text, u.line])).toEqual([
+			['url(a.css)', 1],
+			['url(a.woff2)', 2],
+			['url(b.woff)', 2],
+		])
+	})
+
+	test('keeps line numbers of nodes after an unquoted url()', () => {
+		const root = parse('a {\n  b: url(x.png);\n  c: red\n}')
+		const decls = (root.first_child as Rule).block!.children as Declaration[]
+		expect(decls.map((d) => d.line)).toEqual([2, 3])
+	})
+})

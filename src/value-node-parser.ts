@@ -27,6 +27,7 @@ import {
 	TOKEN_STRING,
 	TOKEN_HASH,
 	TOKEN_FUNCTION,
+	TOKEN_URL,
 	TOKEN_DELIM,
 	TOKEN_COMMA,
 	TOKEN_COLON,
@@ -153,6 +154,14 @@ export class ValueNodeParser {
 
 			case TOKEN_FUNCTION:
 				return this.parse_function_node(start, end)
+
+			case TOKEN_URL: {
+				// Unquoted url(...): one token, so its raw content is the value (same as the function path)
+				const node = this.create_node(URL, start, end)
+				this.arena.set_content(node, 0, 3)
+				this.arena.set_value(node, 4, end - 1 - (start + 4))
+				return node
+			}
 
 			case TOKEN_DELIM:
 				return this.parse_operator_node(start, end)
