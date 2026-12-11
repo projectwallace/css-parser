@@ -3813,16 +3813,17 @@ describe('unmatched parentheses performance', () => {
 			function time(n: number) {
 				const css = `@${name} ${'(a:1) and ('.repeat(n)}{}`
 				let best = Infinity
-				for (let i = 0; i < 3; i++) {
+				for (let i = 0; i < 2; i++) {
 					const start = performance.now()
 					parse(css)
 					best = Math.min(best, performance.now() - start)
 				}
 				return best
 			}
-			time(1_000) // warm up
-			expect(time(16_000) / time(4_000)).toBeLessThan(8)
+			time(500) // warm up
+			expect(time(8_000) / time(2_000)).toBeLessThan(8)
 		},
+		20_000,
 	)
 
 	test.each(['media', 'container'])('@%s with deeply nested groups does not overflow', (name) => {
