@@ -4,7 +4,6 @@ import {
 	CSSDataArena,
 	STYLESHEET,
 	STYLE_RULE,
-	SELECTOR_LIST,
 	AT_RULE,
 	BLOCK,
 	AT_RULE_PRELUDE,
@@ -360,21 +359,28 @@ export class Parser {
 				selector_line,
 				selector_column,
 			)
-			if (selector !== null) {
+			// A list that stops before the end of the prelude (`a:1`) would silently drop the rest
+			if (selector !== null && this.selector_list_end(selector) >= last_end) {
 				return selector
 			}
 		}
 
-		// Create node: RAW when parsing disabled, SELECTOR_LIST as error fallback
-		const node_type = this.parse_selectors_enabled ? SELECTOR_LIST : RAW
+		// Keep the whole prelude as Raw when selector parsing is disabled or couldn't consume it
 		const selector_node = this.arena.create_node(
-			node_type,
+			RAW,
 			selector_start,
 			last_end - selector_start,
 			selector_line,
 			selector_column,
 		)
 		return selector_node
+	}
+
+	// Where the last selector of a SelectorList ends (the list's own length is unreliable
+	// when the parser stopped early)
+	private selector_list_end(list: number): number {
+		const last = this.arena.get_last_sibling(this.arena.get_first_child(list))
+		return this.arena.get_start_offset(last) + this.arena.get_length(last)
 	}
 
 	// Parse a declaration: property: value;

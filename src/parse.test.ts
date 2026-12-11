@@ -2791,6 +2791,80 @@ describe('Core Nodes', () => {
 		})
 	})
 
+	describe('Raw fallback for selectors', () => {
+		test.each([
+			['a:1 {}', 'a:1'],
+			['a:: {}', 'a::'],
+			['a:b:1:c {}', 'a:b:1:c'],
+			['a, {}', 'a,'],
+			['a b: {}', 'a b:'],
+			// Nothing parses at all
+			['!x {}', '!x'],
+			[')a {}', ')a'],
+		])('%s keeps the whole selector as Raw', (css, selector) => {
+			const rule = parse(css).first_child as Rule
+
+			expect(rule.type).toBe(STYLE_RULE)
+			expect(rule.prelude!.type).toBe(RAW)
+			expect(rule.prelude!.text).toBe(selector)
+			expect(rule.prelude!.start).toBe(0)
+			expect(rule.prelude!.end).toBe(selector.length)
+			// The block is still there and still the next sibling
+			expect(rule.prelude!.next_sibling?.type).toBe(BLOCK)
+			expect(rule.has_block).toBe(true)
+		})
+
+		test('Raw covers the selector up to a trailing comment', () => {
+			const rule = parse('a:1 /* c */ {}').first_child as Rule
+
+			expect(rule.prelude!.type).toBe(RAW)
+			expect(rule.prelude!.text).toBe('a:1')
+		})
+
+		test('applies to rules nested in at-rules and rules', () => {
+			const media = parse('@media all { a:1 {} }').first_child as Atrule
+			expect(media.block!.first_child!.first_child!.type).toBe(RAW)
+
+			const parent = parse('a { b:1 {} }').first_child as Rule
+			const nested = parent.block!.first_child as Rule
+			expect(nested.type).toBe(STYLE_RULE)
+			expect(nested.prelude!.type).toBe(RAW)
+			expect(nested.prelude!.text).toBe('b:1')
+		})
+
+		test.each([
+			'a {}',
+			'a:hover, b::before {}',
+			'a:not(.b) {}',
+			':is(a, b) c {}',
+			'a[href] {}',
+			'a /* c */ {}',
+			'.a.b#c {}',
+			'a:nth-child(2n+1 of .b) {}',
+			'a > b + c ~ d {}',
+		])('%s stays a SelectorList', (css) => {
+			const rule = parse(css).first_child as Rule
+
+			expect(rule.prelude!.type).toBe(SELECTOR_LIST)
+		})
+
+		test('keyframe selectors stay a SelectorList', () => {
+			const keyframes = parse('@keyframes x { from, to {} 50% {} 0.5% {} }').first_child as Atrule
+
+			for (const rule of keyframes.block!.children) {
+				expect((rule as Rule).prelude!.type).toBe(SELECTOR_LIST)
+			}
+		})
+
+		test('relaxed nesting selectors stay a SelectorList', () => {
+			const parent = parse('a { & b {} > c {} &:hover {} }').first_child as Rule
+
+			for (const rule of parent.block!.children) {
+				expect((rule as Rule).prelude!.type).toBe(SELECTOR_LIST)
+			}
+		})
+	})
+
 	describe('Large inline SVG', () => {
 		test('should correctly parse declaration with huge inline SVG background-image', () => {
 			// Generate a very long SVG string (> 65535 chars)
