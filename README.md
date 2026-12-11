@@ -127,6 +127,7 @@ for (const node of parse_value('10px 20px')) {
 
 const [query] = parse_atrule_prelude('media', '(min-width: 768px)') // name without the `@`
 query.type_name // "MediaQuery"
+parse_atrule_prelude('page', ':first')[0].type_name // "Raw" (no structured parse; a blank prelude gives [])
 
 parse_dimension('1.5e3s') // { value: 1500, unit: "s" } (no validation; no leading number gives `value: 0`)
 ```
