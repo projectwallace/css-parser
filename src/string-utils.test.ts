@@ -8,6 +8,7 @@ import {
 	is_custom,
 	property_basename,
 	strip_value_hack,
+	unquote,
 	CHAR_SPACE,
 	CHAR_TAB,
 	CHAR_NEWLINE,
@@ -502,5 +503,46 @@ describe('str_index_of', () => {
 	test('should find exact match', () => {
 		expect(str_index_of('n', 'n')).toBe(0)
 		expect(str_index_of('n', 'N')).toBe(0)
+	})
+})
+
+describe('unquote', () => {
+	test.each([
+		['"abc"', 'abc'],
+		["'abc'", 'abc'],
+		['""', ''],
+		["''", ''],
+		['"a b"', 'a b'],
+	])('removes the surrounding quotes of %s', (input, expected) => {
+		expect(unquote(input)).toBe(expected)
+	})
+
+	test('keeps the other quote type inside the string', () => {
+		expect(unquote('"it\'s"')).toBe("it's")
+		expect(unquote('\'say "hi"\'')).toBe('say "hi"')
+	})
+
+	test('leaves escapes untouched', () => {
+		expect(unquote('"a\\"b"')).toBe('a\\"b')
+	})
+
+	test('keeps the content of an unterminated string', () => {
+		expect(unquote('"abc')).toBe('abc')
+		expect(unquote("'abc")).toBe('abc')
+	})
+
+	test('only strips a closing quote that matches the opening one', () => {
+		expect(unquote('"abc\'')).toBe("abc'")
+	})
+
+	test('handles a lone quote', () => {
+		expect(unquote('"')).toBe('')
+		expect(unquote("'")).toBe('')
+	})
+
+	test('returns unquoted input unchanged', () => {
+		expect(unquote('abc')).toBe('abc')
+		expect(unquote('')).toBe('')
+		expect(unquote('a"b"')).toBe('a"b"')
 	})
 })

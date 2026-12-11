@@ -315,3 +315,17 @@ export function strip_value_hack(str: string): string {
 	}
 	return str.substring(0, end)
 }
+
+/**
+ * Remove the surrounding quotes of a CSS string: `"abc"` → `abc`, `'abc'` → `abc`.
+ * A closing quote is only removed when it matches the opening one, so an unterminated `"abc` becomes `abc`.
+ * Escapes are left as written. Input that does not start with a quote is returned unchanged.
+ */
+export function unquote(str: string): string {
+	const quote = str.charCodeAt(0)
+	if (quote !== CHAR_DOUBLE_QUOTE && quote !== CHAR_SINGLE_QUOTE) {
+		return str
+	}
+	const closed = str.length > 1 && str.charCodeAt(str.length - 1) === quote
+	return str.slice(1, closed ? -1 : undefined)
+}
