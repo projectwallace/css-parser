@@ -167,8 +167,9 @@ export class AtRulePreludeParser {
 			case 'font-palette-values':
 			case 'position-try':
 			case 'font-feature-values':
-			case 'page':
 				return this.parse_single_token(TOKEN_IDENT, IDENTIFIER)
+			case 'page':
+				return this.parse_page_prelude()
 			case 'function':
 				return this.parse_function_prelude()
 			case 'import':
@@ -1084,6 +1085,32 @@ export class AtRulePreludeParser {
 		}
 
 		return has_invalid_selector ? [] : nodes
+	}
+
+	// Parse @page prelude: a list of page selectors, `<ident>? <pseudo-page>*`, separated by commas
+	// e.g. @page :first, :left { }   @page wide:first { }   @page wide { }
+	// A single name stays an Identifier; anything else is a SelectorList, or nothing (Raw) if it can't be fully parsed
+	private parse_page_prelude(): number[] {
+		const trimmed = trim_boundaries(this.source, this.lexer.pos, this.prelude_end)
+		if (trimmed === null) {
+			return []
+		}
+		const [start, end] = trimmed
+
+		this.positions.seek(start)
+		const line = this.positions.line
+		const column = this.positions.column
+		this.lexer.seek(start, line, column)
+		this.next_token()
+		if (this.lexer.token_type === TOKEN_IDENT && this.lexer.token_end === end) {
+			return [this.create_node(IDENTIFIER, start, end)]
+		}
+
+		const selector_list = this.selector_parser.parse_selector(start, end, line, column, false)
+		if (selector_list === null || !this.selector_parser.complete) {
+			return []
+		}
+		return [selector_list]
 	}
 
 	// Parse @custom-media prelude: --name <media-condition>

@@ -19,6 +19,7 @@ import type {
 	Function,
 	LayerName,
 	SupportsQuery,
+	SelectorList,
 	SupportsDeclaration,
 	Url,
 	PreludeSelectorList,
@@ -2078,6 +2079,59 @@ describe('At-Rule Prelude Nodes', () => {
 				expect(ident?.text).toBe('wide')
 			})
 
+			test('should parse a page selector list', () => {
+				const atRule = parse('@page :first, :left {}').first_child! as Atrule
+				const list = atRule.prelude!.first_child! as SelectorList
+				expect(list.type).toBe(SELECTOR_LIST)
+				expect(list.text).toBe(':first, :left')
+				expect(list.children.map((c) => c.text)).toEqual([':first', ':left'])
+			})
+
+			test('should parse a named page with a pseudo page', () => {
+				const atRule = parse('@page wide:first {}').first_child! as Atrule
+				const list = atRule.prelude!.first_child! as SelectorList
+				expect(list.type).toBe(SELECTOR_LIST)
+				const selector = list.first_child!
+				expect(selector.text).toBe('wide:first')
+				expect(selector.children.map((c) => c.type_name)).toEqual([
+					'TypeSelector',
+					'PseudoClassSelector',
+				])
+			})
+
+			test('should parse a mix of named pages and pseudo pages', () => {
+				const atRule = parse('@page wide, narrow:left {}').first_child! as Atrule
+				const list = atRule.prelude!.first_child! as SelectorList
+				expect(list.children.map((c) => c.text)).toEqual(['wide', 'narrow:left'])
+			})
+
+			test('should ignore comments around the page selector list', () => {
+				const atRule = parse('@page /* a */ :first /* b */ {}').first_child! as Atrule
+				const list = atRule.prelude!.first_child! as SelectorList
+				expect(list.text).toBe(':first')
+				expect(list.start).toBe(14)
+			})
+
+			test('should set line and column of the page selector list', () => {
+				const atRule = parse('@page\n  :first {}').first_child! as Atrule
+				const list = atRule.prelude!.first_child! as SelectorList
+				expect(list.line).toBe(2)
+				expect(list.column).toBe(3)
+			})
+
+			test('should still parse the page block', () => {
+				const atRule = parse('@page :first { margin: 1cm; @top-left { content: "a" } }')
+					.first_child! as Atrule
+				expect(atRule.prelude!.first_child!.type).toBe(SELECTOR_LIST)
+				expect(atRule.block!.first_child!.type).toBe(DECLARATION)
+			})
+
+			test('should keep an unparsable page selector as Raw', () => {
+				const atRule = parse('@page a:1 {}').first_child! as Atrule
+				expect(atRule.prelude!.type).toBe(RAW)
+				expect(atRule.prelude!.text).toBe('a:1')
+			})
+
 			test('should have no prelude children for bare @page', () => {
 				const root = parse('@page { margin: 1cm; }')
 				const atRule = root.first_child! as Atrule
@@ -3301,7 +3355,6 @@ describe('parse_atrule_prelude()', () => {
 
 	describe('Raw preludes', () => {
 		test.each([
-			['page', ':first'],
 			['document', 'url(http://x.com/a,b), domain("a.com")'],
 			['custom-selector', ':--heading h1, h2'],
 			['unknown-at-rule', 'foo, bar'],
@@ -3315,8 +3368,8 @@ describe('parse_atrule_prelude()', () => {
 		})
 
 		test('should return the same Raw as parse() does', () => {
-			const atrule = parse('@page :first, :left {}').first_child as Atrule
-			const [raw] = parse_atrule_prelude('page', ':first, :left')
+			const atrule = parse('@document url(http://x.com/a,b) {}').first_child as Atrule
+			const [raw] = parse_atrule_prelude('document', 'url(http://x.com/a,b)')
 
 			expect(atrule.prelude!.type).toBe(RAW)
 			expect(raw.type).toBe(RAW)
@@ -3324,7 +3377,7 @@ describe('parse_atrule_prelude()', () => {
 		})
 
 		test('should trim whitespace and comments around the Raw node', () => {
-			const [raw] = parse_atrule_prelude('page', '  /* c */ :first  ')
+			const [raw] = parse_atrule_prelude('document', '  /* c */ :first  ')
 
 			expect(raw.text).toBe(':first')
 			expect(raw.start).toBe(10)
@@ -3332,7 +3385,7 @@ describe('parse_atrule_prelude()', () => {
 		})
 
 		test('should set line and column of the Raw node', () => {
-			const [raw] = parse_atrule_prelude('page', '\n  :first')
+			const [raw] = parse_atrule_prelude('document', '\n  :first')
 
 			expect(raw.line).toBe(2)
 			expect(raw.column).toBe(3)
@@ -3350,6 +3403,22 @@ describe('parse_atrule_prelude()', () => {
 			const [node] = parse_atrule_prelude('page', 'wide')
 
 			expect(node.type).toBe(IDENTIFIER)
+		})
+	})
+
+	describe('@page', () => {
+		test('should parse a page selector list without an at-rule', () => {
+			const [list] = parse_atrule_prelude('page', ':first, :left')
+
+			expect(list.type).toBe(SELECTOR_LIST)
+			expect(list.text).toBe(':first, :left')
+		})
+
+		test('should return Raw for an unparsable page selector', () => {
+			const [raw] = parse_atrule_prelude('page', 'a:1')
+
+			expect(raw.type).toBe(RAW)
+			expect(raw.text).toBe('a:1')
 		})
 	})
 
@@ -3408,7 +3477,7 @@ describe('Raw fallback for incompletely parsed preludes', () => {
 		['@font-feature-values Font One {}', 'font-feature-values', 'Font One'],
 		['@scope (.a)to(.b) {}', 'scope', '(.a)to(.b)'],
 		['@scope (.a) to (.b) extra {}', 'scope', '(.a) to (.b) extra'],
-		['@page wide:first {}', 'page', 'wide:first'],
+		['@page a:1 {}', 'page', 'a:1'],
 		['@counter-style a b {}', 'counter-style', 'a b'],
 		['@keyframes a b {}', 'keyframes', 'a b'],
 		['@property --a --b {}', 'property', '--a --b'],
