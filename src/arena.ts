@@ -412,9 +412,13 @@ export class CSSDataArena {
 		const offset = this.node_offset(parent_index)
 		this.view.setUint32(offset + 4, children[0], true) // firstChild
 
-		// Chain siblings
-		for (let i = 0; i < children.length - 1; i++) {
-			this.set_next_sibling(children[i], children[i + 1])
+		this.link_siblings(children)
+	}
+
+	// Chain nodes as siblings in the order provided, without a parent
+	link_siblings(nodes: number[]): void {
+		for (let i = 0; i < nodes.length - 1; i++) {
+			this.set_next_sibling(nodes[i], nodes[i + 1])
 		}
 	}
 
