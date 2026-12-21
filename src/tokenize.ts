@@ -568,7 +568,8 @@ export class Lexer {
 			this._line_offset = pos
 		}
 
-		this.pos = pos
+		// A trailing backslash jumps 2, past the end of the source
+		this.pos = pos < source_length ? pos : source_length
 		return false
 	}
 
@@ -633,7 +634,8 @@ export class Lexer {
 			this._line_offset = pos
 		}
 
-		this.pos = pos
+		// A trailing backslash jumps 2, possibly past `end`
+		this.pos = pos < end ? pos : end
 		return 0
 	}
 
