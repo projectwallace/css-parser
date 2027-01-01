@@ -25,6 +25,7 @@ import type {
 	PreludeSelectorList,
 	Ratio,
 	Number as NumberNode,
+	Parameter,
 } from './node-types.ts'
 import {
 	AT_RULE,
@@ -52,6 +53,7 @@ import {
 	RATIO,
 	RAW,
 	AT_RULE_PRELUDE,
+	PARAMETER,
 } from './arena.ts'
 
 describe('At-Rule Prelude Nodes', () => {
@@ -3225,6 +3227,11 @@ describe('parse_atrule_prelude()', () => {
 			expect(result.length).toBe(3)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--transparent')
+			expect(result.slice(1).map((n) => [n.type, n.text])).toEqual([
+				[PARAMETER, '--color'],
+				[PARAMETER, '--alpha'],
+			])
+			expect(result.slice(1).map((n) => (n as Parameter).name)).toEqual(['--color', '--alpha'])
 		})
 
 		test('should parse function name with no parameters', () => {
@@ -3241,6 +3248,12 @@ describe('parse_atrule_prelude()', () => {
 			expect(result.length).toBe(3)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--add')
+			const params = result.slice(1) as Parameter[]
+			expect(params.map((n) => [n.type, n.name, n.text])).toEqual([
+				[PARAMETER, '--a', '--a <integer>'],
+				[PARAMETER, '--b', '--b <integer>'],
+			])
+			expect(params.map((n) => n.first_child!.text)).toEqual(['<integer>', '<integer>'])
 		})
 
 		test('should parse function name with returns clause', () => {
@@ -3252,6 +3265,12 @@ describe('parse_atrule_prelude()', () => {
 			expect(result.length).toBe(5)
 			expect(result[0].type).toBe(IDENTIFIER)
 			expect(result[0].text).toBe('--clamp-it')
+			expect(result.slice(1).map((n) => [n.type, n.text])).toEqual([
+				[PARAMETER, '--val'],
+				[PARAMETER, '--min'],
+				[PARAMETER, '--max'],
+				[IDENTIFIER, '<number>'],
+			])
 		})
 	})
 
@@ -3540,6 +3559,10 @@ describe('Raw fallback for incompletely parsed preludes', () => {
 		expect(atrule.prelude!.type).toBe(AT_RULE_PRELUDE)
 		expect(children.length).toBe(3)
 		expect(children[0].text).toBe('--f')
+		const param = children[1] as Parameter
+		expect([param.type, param.name, param.text]).toEqual([PARAMETER, '--a', '--a <length>'])
+		expect(param.first_child!.text).toBe('<length>')
+		expect([children[2].type, children[2].text]).toEqual([IDENTIFIER, '<length>'])
 	})
 })
 
@@ -3839,6 +3862,10 @@ and (min-width: 768px) { }`)
 			expect(children?.length).toBe(3)
 			expect(children?.[0].type).toBe(IDENTIFIER)
 			expect(children?.[0].text).toBe('--transparent')
+			expect(children?.slice(1).map((n) => [n.type, n.text])).toEqual([
+				[PARAMETER, '--color'],
+				[PARAMETER, '--alpha'],
+			])
 		})
 
 		test('should parse function with no parameters', () => {
