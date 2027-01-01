@@ -2428,6 +2428,55 @@ describe('Core Nodes', () => {
 				expect(a.type).toBe(STYLE_RULE)
 			})
 
+			test.each([
+				['a { false; color: red } b { c: d }', ['color: red']],
+				['a { false } b { c: d }', []],
+				['a { color: red; false } b { c: d }', ['color: red;']],
+				['a { color: red;; } b { c: d }', ['color: red;']],
+				['a { ; color: red } b { c: d }', ['color: red']],
+				['a { .x; color: red } b { c: d }', ['color: red']],
+			])('discards invalid content in a block: %s', (source, declarations) => {
+				const [a, b] = parse(source).children as Rule[]
+				expect(a.block!.children.map((child) => child.text)).toStrictEqual(declarations)
+				expect(b.prelude!.text).toBe('b')
+				expect(b.block!.first_child!.text).toBe('c: d')
+			})
+
+			test('invalid content inside an at-rule block does not swallow the closing brace', () => {
+				const [media, b] = parse('@media all { a { c: d } false } b {}').children as [Atrule, Rule]
+				expect(media.block!.children.map((child) => child.text)).toStrictEqual(['a { c: d }'])
+				expect(b.prelude!.text).toBe('b')
+			})
+
+			test.each([
+				':not(;) {}',
+				'.x:is(}) {}',
+				'[data-x=";}"] {}',
+				'.x\\;y {}',
+				'.x /* ; } */ {}',
+				'(;) {}',
+				') {}',
+			])('keeps a nested rule whose prelude has a ";" or "}" that does not end it: %s', (rule) => {
+				const [a] = parse(`a { ${rule} }`).children as Rule[]
+				expect(a.block!.children.map((child) => child.text)).toStrictEqual([rule])
+			})
+
+			test('stray ")" does not hide the ";" that ends invalid content', () => {
+				const [a] = parse('a { x); color: red }').children as Rule[]
+				expect(a.block!.children.map((child) => child.text)).toStrictEqual(['color: red'])
+			})
+
+			test('line and column after discarded content', () => {
+				const [a] = parse('a {\n  "x\\\ny";\n  .b {}\n}').children as Rule[]
+				const nested = a.block!.first_child!
+				expect([nested.line, nested.column]).toStrictEqual([4, 3])
+			})
+
+			test('a ";" stays part of a top-level selector', () => {
+				const rule = parse('false; a {}').first_child! as Rule
+				expect(rule.prelude!.text).toBe('false; a')
+			})
+
 			test('trailing comma in selector', () => {
 				const source = '.a, .b, { color: red; }'
 				const root = parse(source)
