@@ -45,6 +45,10 @@ import {
 	CHAR_TILDE,
 	CHAR_AMPERSAND,
 	CHAR_LEFT_BRACE,
+	CHAR_RIGHT_BRACE,
+	CHAR_SEMICOLON,
+	CHAR_LEFT_PAREN,
+	CHAR_RIGHT_PAREN,
 } from './string-utils.ts'
 
 export interface ParserOptions {
@@ -225,6 +229,12 @@ export class Parser {
 
 			let child: number | null = null
 
+			// A stray ';' must not start a nested rule's prelude
+			if (token_type === TOKEN_SEMICOLON) {
+				this.next_token()
+				continue
+			}
+
 			if (!declarations_only && token_type === TOKEN_AT_KEYWORD) {
 				child = this.parse_atrule()
 				if (child === null) {
@@ -238,8 +248,9 @@ export class Parser {
 					this.next_token()
 				} else {
 					// Not a declaration - try parsing as nested style rule
-					child = this.parse_style_rule()
-					if (child === null) {
+					child = this.parse_style_rule(true)
+					// A discarded rule can end at the '}' that closes this block
+					if (child === null && this.peek_type() !== TOKEN_RIGHT_BRACE) {
 						this.next_token()
 					}
 				}
@@ -259,7 +270,7 @@ export class Parser {
 	}
 
 	// Parse a style rule: selector { declarations }
-	private parse_style_rule(): number | null {
+	private parse_style_rule(nested: boolean = false): number | null {
 		if (this.is_eof()) {
 			return null
 		}
@@ -278,7 +289,7 @@ export class Parser {
 		)
 
 		// Parse selector (everything until '{')
-		const selector = this.parse_selector()
+		const selector = this.parse_selector(nested)
 
 		// Expect '{'
 		if (this.peek_type() !== TOKEN_LEFT_BRACE) {
@@ -332,7 +343,7 @@ export class Parser {
 	}
 
 	// Parse a selector (everything before '{')
-	private parse_selector(): number | null {
+	private parse_selector(nested: boolean): number | null {
 		// `{ … }` with nothing before the brace: the rule has no selector
 		if (this.is_eof() || this.peek_type() === TOKEN_LEFT_BRACE) {
 			return null
@@ -346,7 +357,16 @@ export class Parser {
 		if (this.peek_type() !== TOKEN_LEFT_BRACE) {
 			// Fast-forward to the unquoted '{' (or EOF) — SelectorParser below re-tokenizes
 			// this span properly, so this coarse pass only needs the boundary.
-			this.lexer.skip_to_unquoted(CHAR_LEFT_BRACE)
+			if (nested) {
+				// Rescan the first token too: it may be a '(' or a function
+				this.lexer.seek(selector_start, selector_line, selector_column)
+				if (!this.skip_to_nested_block()) {
+					this.next_token()
+					return null
+				}
+			} else {
+				this.lexer.skip_to_unquoted(CHAR_LEFT_BRACE)
+			}
 			last_end = skip_whitespace_and_comments_backward(this.source, this.lexer.pos, selector_start)
 			// Tokenize it so peek_type()/token_* reflect it, as the old loop would leave behind.
 			this.next_token()
@@ -375,6 +395,29 @@ export class Parser {
 			selector_column,
 		)
 		return selector_node
+	}
+
+	// Fast-forward to the '{' (or EOF) of a nested rule. Returns false, with the lexer at the
+	// offending character, if a ';' or '}' outside parentheses ends the prelude first: that is not
+	// a rule (CSS Syntax 3, "consume a qualified rule").
+	private skip_to_nested_block(): boolean {
+		let paren_depth = 0
+
+		while (true) {
+			const ch = this.lexer.skip_to_declaration_stop(this.source.length)
+			if (ch === 0 || ch === CHAR_LEFT_BRACE) {
+				return true
+			}
+			if (paren_depth === 0 && (ch === CHAR_SEMICOLON || ch === CHAR_RIGHT_BRACE)) {
+				return false
+			}
+			if (ch === CHAR_LEFT_PAREN) {
+				paren_depth++
+			} else if (ch === CHAR_RIGHT_PAREN && paren_depth > 0) {
+				paren_depth--
+			}
+			this.lexer.pos++
+		}
 	}
 
 	// Parse a declaration: property: value;
