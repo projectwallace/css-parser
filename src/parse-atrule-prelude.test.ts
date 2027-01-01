@@ -3938,9 +3938,32 @@ describe('@import layer() names match @layer', () => {
 		expect(layer_names('@import url(x) layer(a.b);')).toEqual(['a.b'])
 	})
 
-	test.each(['a . b', 'a..b'])('@layer %s is kept as Raw, not as names', (name) => {
+	test.each(['a . b', 'a..b'])('%s yields no layer names', (name) => {
 		expect(layer_names(`@layer ${name};`)).toEqual([])
 		expect((parse(`@layer ${name};`).first_child as Atrule).prelude!.type).toBe(RAW)
-		expect(layer_names(`@import url(x) layer(${name});`)).toEqual(['a', 'b'])
+		expect(layer_names(`@import url(x) layer(${name});`)).toEqual([])
+	})
+})
+
+describe('invalid layer names', () => {
+	test.each(['a b', 'a . b', 'a /* c */ b', 'a b, c', 'a, b c', 'a,, b', ', a', 'a,', '"a"'])(
+		'@layer %s is Raw',
+		(prelude) => {
+			const atrule = parse(`@layer ${prelude};`).first_child as Atrule
+
+			expect(atrule.prelude!.type).toBe(RAW)
+			expect(atrule.prelude!.text).toBe(prelude)
+		},
+	)
+
+	test.each(['a b', 'a . b', 'a, b', 'a,'])('@import layer(%s) has no Layer children', (names) => {
+		const atrule = parse(`@import "x.css" layer(${names}) screen;`).first_child as Atrule
+		const [url, layer, media] = (atrule.prelude as AtrulePrelude).children
+
+		expect(url.type).toBe(STRING)
+		expect(layer.type).toBe(FUNCTION)
+		expect((layer as Function).value).toBe(names)
+		expect((layer as Function).children).toEqual([])
+		expect(media.type).toBe(MEDIA_QUERY)
 	})
 })

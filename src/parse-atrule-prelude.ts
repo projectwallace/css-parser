@@ -550,8 +550,10 @@ export class AtRulePreludeParser {
 	// Parse layer names: base, components, utilities
 	// A single name may be dotted for nested layers: base.normalize
 	// <layer-name> = <ident> ['.' <ident>]* with no whitespace around the dots.
+	// Returns nothing unless the whole range is a comma-separated list of layer names.
 	private parse_layer_names(): number[] {
 		const nodes: number[] = []
+		let expect_name = true
 
 		while (this.lexer.pos < this.prelude_end) {
 			this.skip_whitespace()
@@ -562,7 +564,12 @@ export class AtRulePreludeParser {
 			this.next_token()
 
 			const token_type = this.lexer.token_type
-			if (token_type === TOKEN_IDENT) {
+			if (token_type === TOKEN_WHITESPACE) {
+				continue
+			}
+
+			if (token_type === TOKEN_IDENT && expect_name) {
+				expect_name = false
 				const name_start = this.lexer.token_start
 				let name_end = this.lexer.token_end
 
@@ -594,16 +601,15 @@ export class AtRulePreludeParser {
 				const layer = this.create_node(LAYER_NAME, name_start, name_end)
 				this.arena.set_content(layer, 0, name_end - name_start)
 				nodes.push(layer)
-			} else if (token_type === TOKEN_COMMA) {
-				// Skip comma separator
-				continue
-			} else if (token_type === TOKEN_WHITESPACE) {
-				// Skip whitespace
-				continue
+			} else if (token_type === TOKEN_COMMA && !expect_name) {
+				expect_name = true
+			} else {
+				return []
 			}
 		}
 
-		return nodes
+		// A trailing comma leaves a name missing
+		return expect_name ? [] : nodes
 	}
 
 	// Parse @function prelude: --function-name(--param1, --param2, ...) [returns <type>]?
@@ -830,6 +836,7 @@ export class AtRulePreludeParser {
 	// - `layer`        → LayerName with name=''
 	// - `layer()`      → Function{name='layer'} without children
 	// - `layer(a.b)`   → Function{name='layer'} > LayerName{name='a.b'}
+	// - `layer(a b)`   → Function{name='layer'} without children (invalid name)
 	//   (names are read by parse_layer_names, so `@import` and `@layer` agree)
 	private parse_import_layer(): number | null {
 		// Peek at next token
@@ -876,7 +883,10 @@ export class AtRulePreludeParser {
 					this.prelude_end = saved_prelude_end
 					this.lexer.restore_position(after_close)
 
-					this.arena.append_children(func_node, names)
+					// layer() takes exactly one name
+					if (names.length === 1) {
+						this.arena.append_children(func_node, names)
+					}
 				}
 
 				return func_node
