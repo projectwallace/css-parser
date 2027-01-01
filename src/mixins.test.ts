@@ -198,6 +198,19 @@ describe('@function prelude', () => {
 		expect(b.text).toBe('--b')
 	})
 
+	test('clone() keeps parameter names, types and defaults', () => {
+		const [, a, b] = nodes('function', '--f(--a <length>: 1px, --b)')
+		expect(a.clone()).toMatchObject({
+			type_name: 'Parameter',
+			name: '--a',
+			children: [
+				{ type_name: 'Identifier', text: '<length>' },
+				{ type_name: 'Value', children: [{ type_name: 'Dimension', value: 1, unit: 'px' }] },
+			],
+		})
+		expect(b.clone()).toMatchObject({ name: '--b', children: [], has_children: false })
+	})
+
 	test('positions across lines', () => {
 		const css = '@function --f(\n\t--a <length>: 1px,\n\t--b\n) returns\n\t<color> {}'
 		const nodes = first_atrule(css).first_child!.children!
