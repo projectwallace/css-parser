@@ -643,6 +643,7 @@ export class AtRulePreludeParser {
 	private parse_signature_prelude(is_function: boolean): number[] {
 		this.skip_whitespace()
 		const type = this.next_token()
+		const { token_start, token_end } = this.lexer
 		const has_parameters = type === TOKEN_FUNCTION
 		if (!has_parameters && (is_function || type !== TOKEN_IDENT)) {
 			return []
@@ -652,8 +653,8 @@ export class AtRulePreludeParser {
 		}
 
 		// A function token includes the '('
-		const name_end = has_parameters ? this.lexer.token_end - 1 : this.lexer.token_end
-		const nodes = [this.create_node(IDENTIFIER, this.lexer.token_start, name_end)]
+		const name_end = has_parameters ? token_end - 1 : token_end
+		const nodes = [this.create_node(IDENTIFIER, token_start, name_end)]
 		if (has_parameters && !this.parse_parameters(nodes)) {
 			return []
 		}
