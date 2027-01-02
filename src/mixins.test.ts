@@ -522,3 +522,59 @@ describe('robustness', () => {
 		).not.toThrow()
 	})
 })
+
+describe('positions of @mixin and @apply preludes', () => {
+	const css = [
+		'@mixin --m(',
+		'\t--a <length>: 1px,',
+		'\t--b: {2px, 3px}',
+		') {}',
+		'a {',
+		'\t@apply --m(',
+		'\t\t{1px, 2px},',
+		'\t\t--f(3px)',
+		'\t);',
+		'\t@apply --n;',
+		'}',
+	].join('\n')
+
+	test('every node has the right line, column and offsets', () => {
+		const found: [string, number, number][] = []
+		walk(parse(css), (node) => {
+			if (node.type_name !== 'Atrule' || !node.has_prelude) {
+				return
+			}
+			walk(node.prelude, (child) => {
+				if (child.type_name !== 'AtrulePrelude') {
+					found.push([child.text, child.line, child.column])
+					// `line` and `column` point at the same place as `start`
+					const before = css.slice(0, child.start).split('\n')
+					expect([before.length, before.at(-1)!.length + 1]).toEqual([child.line, child.column])
+					expect(css.slice(child.start, child.end)).toBe(child.text)
+				}
+			})
+		})
+		expect(found).toEqual([
+			['--m', 1, 8],
+			['--a <length>: 1px', 2, 2],
+			['<length>', 2, 6],
+			['1px', 2, 16],
+			['1px', 2, 16],
+			['--b: {2px, 3px}', 3, 2],
+			['{2px, 3px}', 3, 7],
+			['{2px, 3px}', 3, 7],
+			['2px', 3, 8],
+			[',', 3, 11],
+			['3px', 3, 13],
+			['--m(\n\t\t{1px, 2px},\n\t\t--f(3px)\n\t)', 6, 9],
+			['{1px, 2px}', 7, 3],
+			['1px', 7, 4],
+			[',', 7, 7],
+			['2px', 7, 9],
+			[',', 7, 13],
+			['--f(3px)', 8, 3],
+			['3px', 8, 7],
+			['--n', 10, 9],
+		])
+	})
+})
