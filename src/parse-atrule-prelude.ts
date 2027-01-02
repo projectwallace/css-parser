@@ -14,11 +14,18 @@ import {
 	FUNCTION,
 	STRING,
 	RAW,
+	VALUE,
+	PARAMETER,
 } from './arena.ts'
 import {
 	TOKEN_IDENT,
 	TOKEN_LEFT_PAREN,
 	TOKEN_RIGHT_PAREN,
+	TOKEN_LEFT_BRACKET,
+	TOKEN_RIGHT_BRACKET,
+	TOKEN_LEFT_BRACE,
+	TOKEN_RIGHT_BRACE,
+	TOKEN_SEMICOLON,
 	TOKEN_COMMA,
 	TOKEN_EOF,
 	TOKEN_WHITESPACE,
@@ -38,6 +45,10 @@ import {
 	CHAR_COLON,
 	CHAR_LESS_THAN,
 	CHAR_GREATER_THAN,
+	CHAR_MINUS_HYPHEN,
+	CHAR_PLUS,
+	CHAR_HASH,
+	CHAR_EXCLAMATION,
 } from './string-utils.ts'
 import {
 	trim_boundaries,
@@ -106,8 +117,8 @@ export class AtRulePreludeParser {
 
 		// Text no node covers means the parser stopped early. Return nothing so the caller keeps
 		// the whole prelude as Raw rather than a tree that silently drops the rest.
-		// @function only parses its name; its parameters and return type are left unparsed on purpose.
-		if (normalized_name !== 'function') {
+		// @function and @mixin validate their whole prelude themselves
+		if (normalized_name !== 'function' && normalized_name !== 'mixin') {
 			// @property's ':' before the initial value sits between its nodes
 			const separators = normalized_name === 'property' ? [CHAR_COMMA, CHAR_COLON] : [CHAR_COMMA]
 			if (!this.covers_prelude(nodes, start, end, separators)) {
@@ -171,7 +182,11 @@ export class AtRulePreludeParser {
 			case 'page':
 				return this.parse_page_prelude()
 			case 'function':
-				return this.parse_function_prelude()
+				return this.parse_signature_prelude(true)
+			case 'mixin':
+				return this.parse_signature_prelude(false)
+			case 'apply':
+				return this.parse_apply_prelude()
 			case 'import':
 				return this.parse_import_prelude()
 			case 'charset':
@@ -612,28 +627,235 @@ export class AtRulePreludeParser {
 		return expect_name ? [] : nodes
 	}
 
-	// Parse @function prelude: --function-name(--param1, --param2, ...) [returns <type>]?
-	// The function name is a dashed-ident immediately followed by '(' (TOKEN_FUNCTION).
-	// Parameters and return type remain in the raw prelude text (accessible via .value).
-	private parse_function_prelude(): number[] {
+	// True if the current token starts with two dashes, like a <dashed-ident> or <dashed-function>
+	private is_dashed_token(): boolean {
+		const start = this.lexer.token_start
+		return (
+			this.source.charCodeAt(start) === CHAR_MINUS_HYPHEN &&
+			this.source.charCodeAt(start + 1) === CHAR_MINUS_HYPHEN
+		)
+	}
+
+	// @function --name(<function-parameter>#? ,?) [returns <css-type>]?
+	// @mixin --name(<function-parameter>#? ,?) | --name
+	// Children: Identifier (name), Parameter*, then for @function the return type.
+	// Returns nothing when the prelude doesn't match the grammar.
+	private parse_signature_prelude(is_function: boolean): number[] {
+		this.skip_whitespace()
+		const type = this.next_token()
+		const { token_start, token_end } = this.lexer
+		const has_parameters = type === TOKEN_FUNCTION
+		if (!has_parameters && (is_function || type !== TOKEN_IDENT)) {
+			return []
+		}
+		if (!this.is_dashed_token()) {
+			return []
+		}
+
+		// A function token includes the '('
+		const name_end = has_parameters ? token_end - 1 : token_end
+		const nodes = [this.create_node(IDENTIFIER, token_start, name_end)]
+		if (has_parameters && !this.parse_parameters(nodes)) {
+			return []
+		}
+
 		this.skip_whitespace()
 		if (this.lexer.pos >= this.prelude_end) {
-			return []
+			return nodes
 		}
 
+		if (
+			!is_function ||
+			this.next_token() !== TOKEN_IDENT ||
+			!str_equals_range(this.source, this.lexer.token_start, this.lexer.token_end, 'returns')
+		) {
+			return []
+		}
+		this.skip_whitespace()
 		this.next_token()
+		const return_type = this.parse_css_type()
+		this.skip_whitespace()
+		if (return_type === 0 || this.lexer.pos < this.prelude_end) {
+			return []
+		}
+		nodes.push(return_type)
+		return nodes
+	}
 
-		// @function prelude starts with a <dashed-function> token like --name(
-		// which the CSS tokenizer produces as TOKEN_FUNCTION (includes the '(')
-		if (this.lexer.token_type !== TOKEN_FUNCTION) {
+	// `<function-parameter>#? ,? )` after the opening function token. Pushes a Parameter node for
+	// each onto `nodes`, and returns false if the list doesn't match the grammar.
+	// <function-parameter> = <custom-property-name> <css-type>? [ : <default-value> ]?
+	private parse_parameters(nodes: number[]): boolean {
+		while (true) {
+			this.skip_whitespace()
+			let type: TokenType = this.next_token()
+			// `(,)` is an empty list with a trailing comma
+			if (type === TOKEN_COMMA && nodes.length === 1) {
+				this.skip_whitespace()
+				return this.next_token() === TOKEN_RIGHT_PAREN
+			}
+			if (type === TOKEN_RIGHT_PAREN) {
+				return true
+			}
+			if (type !== TOKEN_IDENT || !this.is_dashed_token()) {
+				return false
+			}
+
+			const start = this.lexer.token_start
+			const line = this.lexer.token_line
+			const column = this.lexer.token_column
+			const name_end = this.lexer.token_end
+			let end = name_end
+			const children: number[] = []
+
+			this.skip_whitespace()
+			type = this.next_token()
+			if (type !== TOKEN_COLON && type !== TOKEN_COMMA && type !== TOKEN_RIGHT_PAREN) {
+				const css_type = this.parse_css_type()
+				if (css_type === 0) {
+					return false
+				}
+				children.push(css_type)
+				end = this.lexer.pos
+				this.skip_whitespace()
+				type = this.next_token()
+			}
+
+			if (type === TOKEN_COLON) {
+				const colon_end = this.lexer.token_end
+				const colon_line = this.lexer.token_line
+				const colon_column = this.lexer.token_column + 1
+				this.skip_whitespace()
+				const value_start = this.lexer.pos
+				const value_line = this.lexer.line
+				const value_column = this.lexer.column
+				let value_end = value_start
+				let depth = 0
+
+				// <declaration-value>: up to a ',' or ')' outside all brackets
+				while (true) {
+					type = this.next_token()
+					if (type === TOKEN_EOF) {
+						return false
+					}
+					if (depth === 0) {
+						if (type === TOKEN_COMMA || type === TOKEN_RIGHT_PAREN) {
+							break
+						}
+						if (type === TOKEN_SEMICOLON) {
+							return false
+						}
+						if (this.source.charCodeAt(this.lexer.token_start) === CHAR_EXCLAMATION) {
+							return false
+						}
+					}
+					if (
+						type === TOKEN_FUNCTION ||
+						type === TOKEN_LEFT_PAREN ||
+						type === TOKEN_LEFT_BRACKET ||
+						type === TOKEN_LEFT_BRACE
+					) {
+						depth++
+					} else if (
+						type === TOKEN_RIGHT_PAREN ||
+						type === TOKEN_RIGHT_BRACKET ||
+						type === TOKEN_RIGHT_BRACE
+					) {
+						if (--depth < 0) {
+							return false
+						}
+					}
+					if (type !== TOKEN_WHITESPACE) {
+						value_end = this.lexer.token_end
+					}
+				}
+
+				// An empty default is still a default, so it gets a zero-length Value
+				const has_value = value_end > value_start
+				end = has_value ? value_end : colon_end
+				children.push(
+					has_value
+						? this.value_parser.parse_value(value_start, value_end, value_line, value_column)
+						: this.arena.create_node(VALUE, colon_end, 0, colon_line, colon_column),
+				)
+			}
+
+			const param = this.arena.create_node(PARAMETER, start, end - start, line, column)
+			this.arena.set_content_length(param, name_end - start)
+			this.arena.append_children(param, children)
+			nodes.push(param)
+
+			if (type === TOKEN_RIGHT_PAREN) {
+				return true
+			}
+			if (type !== TOKEN_COMMA) {
+				return false
+			}
+		}
+	}
+
+	// <css-type> = <syntax-component> | type(<syntax>), starting at the current token.
+	// Consumes it and returns its node (Identifier or Function), or 0 if it is neither.
+	private parse_css_type(): number {
+		const { token_type, token_start: start, token_line: line, token_column: column } = this.lexer
+
+		if (token_type === TOKEN_FUNCTION) {
+			const is_type = str_equals_range(this.source, start, this.lexer.token_end - 1, 'type')
+			if (!is_type || !this.scan_matching_paren()) {
+				return 0
+			}
+			return this.value_node_parser.parse_chain(start, this.paren_close_end, line, column)
+		}
+
+		if (token_type === TOKEN_DELIM && this.source.charCodeAt(start) === CHAR_LESS_THAN) {
+			// `<name>`, without whitespace inside the angle brackets
+			if (this.next_token() !== TOKEN_IDENT || this.lexer.token_start !== start + 1) {
+				return 0
+			}
+			const name_end = this.lexer.token_end
+			if (
+				this.next_token() !== TOKEN_DELIM ||
+				this.lexer.token_start !== name_end ||
+				this.source.charCodeAt(name_end) !== CHAR_GREATER_THAN
+			) {
+				return 0
+			}
+		} else if (token_type !== TOKEN_IDENT) {
+			return 0
+		}
+
+		// Optional multiplier, directly attached: `+` or `#`
+		const multiplier = this.source.charCodeAt(this.lexer.pos)
+		if (multiplier === CHAR_PLUS || multiplier === CHAR_HASH) {
+			this.next_token()
+			// Rejects `+1` and `#a`
+			if (this.lexer.token_end - this.lexer.token_start !== 1) {
+				return 0
+			}
+		}
+		return this.arena.create_node(IDENTIFIER, start, this.lexer.pos - start, line, column)
+	}
+
+	// @apply <dashed-ident> | <dashed-function>
+	// Child: an Identifier (`--a`) or a Function (`--a(blue, 1px)`, arguments as its children)
+	private parse_apply_prelude(): number[] {
+		this.skip_whitespace()
+		const line = this.lexer.line
+		const column = this.lexer.column
+		const type = this.next_token()
+		if (type !== TOKEN_IDENT && type !== TOKEN_FUNCTION) {
+			return []
+		}
+		if (!this.is_dashed_token()) {
 			return []
 		}
 
-		// Create an IDENTIFIER node for just the function name (without '(')
-		const name_start = this.lexer.token_start
-		const name_end = this.lexer.token_end - 1 // Exclude '('
-
-		return [this.create_node(IDENTIFIER, name_start, name_end)]
+		const start = this.lexer.token_start
+		if (type === TOKEN_IDENT) {
+			return [this.create_node(IDENTIFIER, start, this.lexer.token_end)]
+		}
+		this.scan_matching_paren()
+		return [this.value_node_parser.parse_chain(start, this.paren_close_end, line, column)]
 	}
 
 	// Parse @property prelude: --a, --b, --c [<type> | type(<syntax>)]? [: <initial-value>]?

@@ -208,8 +208,9 @@ export class DeclarationParser {
 				break
 			}
 
-			if (stop_ch === CHAR_LEFT_BRACE) {
-				// Actually a style rule, not a declaration - '{' bails out at any paren depth.
+			// Inside parentheses '{' is part of the value, e.g. `--f({a, b})`
+			if (stop_ch === CHAR_LEFT_BRACE && paren_depth <= 0) {
+				// Actually a style rule, not a declaration
 				lexer.restore_position(saved)
 				return null
 			}
@@ -242,7 +243,7 @@ export class DeclarationParser {
 				break
 			}
 
-			// stop_ch is ';' or '}' but paren_depth !== 0 - ordinary content inside parens
+			// stop_ch is ';', '{' or '}' inside parens, or ';'/'}' after a stray ')'
 			lexer.pos++
 		}
 

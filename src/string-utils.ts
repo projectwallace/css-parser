@@ -29,6 +29,7 @@ export const CHAR_RIGHT_BRACE = 0x7d // }
 export const CHAR_LEFT_PAREN = 0x28 // (
 export const CHAR_RIGHT_PAREN = 0x29 // )
 export const CHAR_EXCLAMATION = 0x21 // !
+export const CHAR_HASH = 0x23 // #
 
 /** True if the character code is whitespace (space, tab, newline, CR, or FF). */
 export function is_whitespace(ch: number): boolean {

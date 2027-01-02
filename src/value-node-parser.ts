@@ -12,6 +12,7 @@ import {
 	FUNCTION,
 	OPERATOR,
 	PARENTHESIS,
+	BRACE_BLOCK,
 	URL,
 	UNICODE_RANGE,
 	IF_BRANCH,
@@ -35,6 +36,8 @@ import {
 	TOKEN_EOF,
 	TOKEN_LEFT_PAREN,
 	TOKEN_RIGHT_PAREN,
+	TOKEN_LEFT_BRACE,
+	TOKEN_RIGHT_BRACE,
 	TOKEN_UNICODE_RANGE,
 	TOKEN_WHITESPACE,
 	TOKEN_COMMENT,
@@ -172,7 +175,11 @@ export class ValueNodeParser {
 				return this.create_node(OPERATOR, start, end)
 
 			case TOKEN_LEFT_PAREN:
-				return this.parse_parenthesis_node(start, end)
+				return this.parse_group_node(PARENTHESIS, TOKEN_RIGHT_PAREN, start, end)
+
+			// {}-wrapped value, e.g. a function argument that contains commas
+			case TOKEN_LEFT_BRACE:
+				return this.parse_group_node(BRACE_BLOCK, TOKEN_RIGHT_BRACE, start, end)
 
 			default:
 				// Unknown token type, skip it
@@ -280,7 +287,7 @@ export class ValueNodeParser {
 	// paren_content_end/paren_close_end (`open_end` if it was never closed).
 	// Nested '(' and functions are consumed recursively by parse_value_node(), so any ')' seen
 	// here closes this level. Locals are used while scanning because that recursion reuses the fields.
-	private parse_paren_children(open_end: number): number {
+	private parse_paren_children(open_end: number, closer: TokenType = TOKEN_RIGHT_PAREN): number {
 		let first = 0
 		let last = 0
 		let content_end = open_end
@@ -294,7 +301,7 @@ export class ValueNodeParser {
 				break
 			}
 
-			if (token_type === TOKEN_RIGHT_PAREN) {
+			if (token_type === closer) {
 				content_end = this.lexer.token_start
 				close_end = this.lexer.token_end
 				break
@@ -851,20 +858,21 @@ export class ValueNodeParser {
 		return nodes
 	}
 
-	private parse_parenthesis_node(start: number, end: number): number {
-		// Create parenthesis node (length will be set later)
+	// A `(…)` or `{…}` group, whose opening token is the current one
+	private parse_group_node(type: number, closer: TokenType, start: number, end: number): number {
+		// Create the node (length will be set later)
 		const node = this.arena.create_node(
-			PARENTHESIS,
+			type,
 			start,
 			0, // length unknown yet
 			this.lexer.token_line,
 			this.lexer.token_column,
 		)
 
-		// Parse parenthesized content (everything until matching ')')
-		const first_child = this.parse_paren_children(end)
+		// Parse the content (everything until the matching closer)
+		const first_child = this.parse_paren_children(end, closer)
 
-		// Set parenthesis total length (includes opening and closing parens)
+		// Set total length (includes opening and closing brackets)
 		this.arena.set_length(node, this.paren_close_end - start)
 
 		// Link children as siblings
